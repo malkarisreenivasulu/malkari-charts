@@ -252,9 +252,28 @@ try {
     (await downloadPromise).suggestedFilename(),
     "malkari-chart.png",
   );
+  await page.locator("#alert-price").fill("1234.56");
   await page.locator("#simulate").click();
   await page.waitForFunction(() => demo.chart.getData().length > 600);
   await page.locator("#simulate").click();
+  assert.equal(await page.locator("#alert-price").inputValue(), "1234.56");
+  await page.locator("#more").click();
+  await page
+    .locator("#csv-import")
+    .setInputFiles({
+      name: "test.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from(
+        "time,open,high,low,close,volume\n1700000000,10,12,9,11,100\n1700000300,11,13,10,12,150",
+      ),
+    });
+  await page.waitForFunction(() => demo.chart.getData().length === 2);
+  assert.match(await page.locator(".source-badge").textContent(), /LOCAL CSV/);
+  assert.equal(await page.locator("#simulate").isDisabled(), true);
+  await page.locator("#replay-start").click();
+  await page.locator("#replay-stop").click();
+  assert.equal(await page.locator("#simulate").isDisabled(), true);
+  await page.locator("#more").click();
   await page.locator(".symbol").nth(3).click();
   assert.equal(
     await page.evaluate(() => demo.chart.getOptions().instrument),

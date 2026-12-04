@@ -75,7 +75,8 @@ let instrument = instruments[0],
   replaying = false,
   second = null,
   unlink = null,
-  comparison = false;
+  comparison = false,
+  importedData = false;
 const chart = createChart("#chart", {
   instrument: instrument.symbol,
   timezone: "UTC",
@@ -135,9 +136,8 @@ function quote(data) {
   });
   const change = (last.close / data[0].close - 1) * 100;
   $("#change").textContent =
-    `${change >= 0 ? "+" : ""}${change.toFixed(2)}% · illustrative history`;
+    `${change >= 0 ? "+" : ""}${change.toFixed(2)}% · ${importedData ? "from imported source" : "illustrative history"}`;
   $("#bar-count").textContent = data.length;
-  $("#alert-price").value = (last.close * 1.002).toFixed(2);
 }
 function stack() {
   const data = chart.getData();
@@ -178,7 +178,10 @@ function stack() {
 }
 function syncSecond() {
   if (!second) return;
-  second.setOptions({ instrument: instrument.symbol + " · LINE", theme });
+  second.setOptions({
+    instrument: chart.getOptions().instrument + " · LINE",
+    theme,
+  });
   second.setData(chart.getData());
   const range = chart.getVisibleRange();
   if (range) second.setVisibleRange(range);
@@ -193,7 +196,17 @@ function stopPlay() {
   play = null;
   $("#replay-play").textContent = "▶";
 }
+function sourceLabel(text) {
+  $(".source-badge").replaceChildren(
+    document.createElement("i"),
+    document.createTextNode(text),
+  );
+}
 function selectInstrument(item) {
+  importedData = false;
+  $("#simulate").disabled = false;
+  $("#compare").disabled = false;
+  sourceLabel("SYNTHETIC DATA · NO MARKET CONNECTION");
   stopSimulation();
   stopPlay();
   if (replaying) chart.stopReplay();
@@ -212,6 +225,7 @@ function selectInstrument(item) {
   $("#instrument").append(small);
   $("#exchange").textContent = `${item.exchange} · SIMULATION`;
   quote(bars);
+  $("#alert-price").value = (bars.at(-1).close * 1.002).toFixed(2);
   stack();
   watches();
   renderAlerts();
@@ -220,6 +234,7 @@ function selectInstrument(item) {
 chart.setData(bars);
 watches();
 quote(bars);
+$("#alert-price").value = (bars.at(-1).close * 1.002).toFixed(2);
 stack();
 chart.on("crosshair", ({ candle }) => {
   const b = candle ?? chart.getData().at(-1);
@@ -245,7 +260,7 @@ chart.on("replay", (event) => {
   for (const id of ["replay-play", "replay-step", "replay-stop"])
     $("#" + id).disabled = !event.active;
   $("#replay-start").disabled = event.active;
-  $("#simulate").disabled = event.active;
+  $("#simulate").disabled = event.active || importedData;
   $("#replay-status").textContent = event.active
     ? `${event.revealed} / ${event.total} source bars revealed`
     : "Reveal history. Study without future bars.";
@@ -328,8 +343,24 @@ $("#csv-import").onchange = async (e) => {
       throw new Error("Demo imports are limited to 20,000 bars.");
     stopSimulation();
     stopPlay();
+    importedData = true;
     bars = imported;
+    chart.clearDrawings();
+    for (const alert of chart.getAlerts()) chart.removeAlert(alert.id);
+    chart.removeComparison("BENCHMARK");
+    comparison = false;
+    $("#compare").classList.remove("selected");
+    $("#compare").disabled = true;
+    $("#simulate").disabled = true;
+    chart.setOptions({ instrument: "IMPORTED CSV", type: "candlestick" });
+    $("#chart-type").value = "candlestick";
+    $("#render-mode").textContent = "CANDLESTICK";
+    $("#instrument").textContent = "IMPORTED CSV";
+    $("#exchange").textContent = "LOCAL FILE · USER DATA";
+    sourceLabel("LOCAL CSV · PROCESSED IN YOUR BROWSER");
     chart.setData(imported);
+    $("#alert-price").value = (bars.at(-1).close * 1.002).toFixed(2);
+    renderAlerts();
     syncSecond();
     toast("CSV loaded locally. Nothing was uploaded.");
   } catch (error) {
@@ -396,7 +427,7 @@ $("#linked").onclick = () => {
   second = createChart("#chart-two", {
     type: "line",
     theme,
-    instrument: instrument.symbol + " · LINE",
+    instrument: chart.getOptions().instrument + " · LINE",
     showVolume: false,
   });
   second.addStudy({ type: "adx", period: 14 });
