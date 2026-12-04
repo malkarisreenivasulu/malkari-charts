@@ -21,14 +21,17 @@ try {
       name + " overflows",
     );
     await page.locator("#fullscreen").tap();
-    assert.ok(
-      await page.evaluate(
-        () =>
-          !!document.fullscreenElement ||
-          document.querySelector(".workspace").classList.contains("expanded"),
-      ),
+    await page.waitForFunction(
+      () =>
+        !!document.fullscreenElement ||
+        document.querySelector(".workspace").classList.contains("expanded"),
     );
     await page.locator("#fullscreen").tap();
+    await page.waitForFunction(
+      () =>
+        !document.fullscreenElement &&
+        !document.querySelector(".workspace").classList.contains("expanded"),
+    );
     await page.locator("#study-open").tap();
     await page.locator("#study-search").fill("stochastic");
     assert.equal(await page.locator("[data-study]").count(), 2);

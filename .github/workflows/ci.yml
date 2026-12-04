@@ -24,6 +24,7 @@ jobs:
       - run: npm run test:package
   browser:
     strategy:
+      fail-fast: false
       matrix:
         engine: [chromium, webkit]
     runs-on: ubuntu-24.04
