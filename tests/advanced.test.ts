@@ -153,6 +153,18 @@ test("lens cursor exactly matches the available prefix, including flat prices an
       );
   }
   assert.equal(analyzeTrend([]).regime, "warming-up");
+  assert.equal(
+    analyzeTrend(
+      fixture(70).map((b) => ({
+        ...b,
+        open: 10,
+        high: 10,
+        low: 10,
+        close: 10,
+      })),
+    ).bias,
+    "balanced",
+  );
 });
 test("higher resolution groups exclude incomplete tails and do not fabricate missing volume", () => {
   const bars = fixture(11),

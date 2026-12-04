@@ -105,8 +105,13 @@ function explainTrend(
     {
       label: "Supertrend",
       value: band,
-      stance: stance(band, direction === 1, direction === -1),
-      explanation: "Direction from the trailing ATR band (10, 3).",
+      stance: stance(
+        band,
+        direction === 1 && last?.close !== band,
+        direction === -1 && last?.close !== band,
+      ),
+      explanation:
+        "Direction from the trailing ATR band (10, 3); a close on the band is neutral.",
     },
     {
       label: "VWAP location",
