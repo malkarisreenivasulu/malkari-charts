@@ -1,0 +1,13 @@
+node_modules/
+dist/
+site-dist/
+playwright-report/
+test-results/
+*.tgz
+*.log
+.env
+.env.*
+credentials*.json
+*.pem
+*.key
+.DS_Store

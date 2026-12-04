@@ -1,0 +1,1244 @@
+import type {
+  Candle,
+  Point,
+  ChartOptions,
+  Theme,
+  Study,
+  StudyResult,
+  Drawing,
+  DrawingType,
+  PriceAlert,
+  ChartEvents,
+  VisibleRange,
+  Layout,
+} from "./types.js";
+import {
+  validateBar,
+  validateBars,
+  validatePoints,
+  validateStudy,
+  validateDrawing,
+  validateAlert,
+  validateLayout,
+  chartTypes,
+  heikinAshi,
+  renko,
+  toCSV,
+} from "./data.js";
+import { calculateStudy } from "./indicators.js";
+const themes: Record<"dark" | "light", Theme> = {
+  dark: {
+    background: "#10151f",
+    grid: "#202837",
+    text: "#e0e7f1",
+    muted: "#8392aa",
+    up: "#4fd1ac",
+    down: "#f27c91",
+    accent: "#7ca9ff",
+    crosshair: "#8d9eb9",
+    border: "#2a3447",
+  },
+  light: {
+    background: "#ffffff",
+    grid: "#edf0f5",
+    text: "#202b41",
+    muted: "#768197",
+    up: "#07876b",
+    down: "#d64762",
+    accent: "#326ed0",
+    crosshair: "#768197",
+    border: "#dce2ec",
+  },
+};
+type Pane = {
+  top: number;
+  bottom: number;
+  min: number;
+  max: number;
+  kind: "price" | "volume" | "study";
+  study?: StudyResult;
+  log?: boolean;
+};
+function options(input: ChartOptions): ChartOptions {
+  const allowed: ChartOptions = {};
+  for (const key of [
+    "theme",
+    "type",
+    "timezone",
+    "precision",
+    "instrument",
+    "maxBars",
+    "showVolume",
+    "scale",
+    "renkoSize",
+    "fontSize",
+    "onError",
+  ] as const)
+    if (input[key] !== undefined) (allowed as any)[key] = input[key];
+  if (input.colors) {
+    allowed.colors = {};
+    for (const key of Object.keys(themes.dark) as (keyof Theme)[])
+      if (input.colors[key] !== undefined) {
+        if (typeof input.colors[key] !== "string")
+          throw new TypeError("Invalid theme color.");
+        allowed.colors[key] = input.colors[key];
+      }
+  }
+  const o: ChartOptions = {
+    theme: "dark",
+    type: "candlestick",
+    timezone: "UTC",
+    precision: 2,
+    maxBars: 20000,
+    showVolume: true,
+    scale: "linear",
+    fontSize: 11,
+    ...allowed,
+  };
+  if (
+    !["dark", "light"].includes(o.theme!) ||
+    !chartTypes.includes(o.type!) ||
+    !["linear", "log"].includes(o.scale!)
+  )
+    throw new TypeError("Invalid chart theme, type, or scale.");
+  if (
+    !Number.isInteger(o.precision) ||
+    o.precision! < 0 ||
+    o.precision! > 8 ||
+    !Number.isInteger(o.maxBars) ||
+    o.maxBars! < 2 ||
+    o.maxBars! > 100000 ||
+    !Number.isFinite(o.fontSize) ||
+    o.fontSize! < 8 ||
+    o.fontSize! > 24
+  )
+    throw new RangeError(
+      "Invalid precision, maxBars (2–100000), or fontSize (8–24).",
+    );
+  if (
+    o.renkoSize !== undefined &&
+    (!Number.isFinite(o.renkoSize) || o.renkoSize <= 0)
+  )
+    throw new RangeError("Renko box size must be positive.");
+  if (
+    o.instrument !== undefined &&
+    (typeof o.instrument !== "string" || o.instrument.length > 120)
+  )
+    throw new TypeError("Invalid instrument label.");
+  if (o.onError !== undefined && typeof o.onError !== "function")
+    throw new TypeError("onError must be a function.");
+  if (typeof o.showVolume !== "boolean" || typeof o.timezone !== "string")
+    throw new TypeError("Invalid volume visibility or timezone.");
+  new Intl.DateTimeFormat("en-GB", { timeZone: o.timezone });
+  return o;
+}
+/** Original Canvas renderer. No market connection or order execution is built in. */
+export class FinancialChart {
+  private host: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private overlay: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private ink: CanvasRenderingContext2D;
+  private opts: ChartOptions;
+  private source: Candle[] = [];
+  private studies: Study[] = [];
+  private drawings: Drawing[] = [];
+  private alerts: PriceAlert[] = [];
+  private comparisons = new Map<string, { points: Point[]; color: string }>();
+  private listeners = new Map<string, Set<(event: any) => void>>();
+  private observer: ResizeObserver;
+  private cleanup: (() => void)[] = [];
+  private frame = 0;
+  private dead = false;
+  private width = 1;
+  private height = 1;
+  private panes: Pane[] = [];
+  private view: Candle[] = [];
+  private results: StudyResult[] = [];
+  private dirty = true;
+  private start = 0;
+  private count = 140;
+  private hover: number | null = null;
+  private hoverY: number | null = null;
+  private drag: { x: number; start: number } | null = null;
+  private tool: DrawingType | "pan" = "pan";
+  private anchor: { time: number; price: number } | null = null;
+  private replay: number | null = null;
+  private confirmedTime: number | null = null;
+  private confirmedClose: number | null = null;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private pinch: { distance: number; count: number } | null = null;
+  constructor(container: HTMLElement | string, input: ChartOptions = {}) {
+    const host =
+      typeof container === "string"
+        ? document.querySelector<HTMLElement>(container)
+        : container;
+    if (!host) throw new TypeError("Chart container not found.");
+    this.opts = options(input);
+    this.host = host;
+    this.canvas = document.createElement("canvas");
+    this.overlay = document.createElement("canvas");
+    const ctx = this.canvas.getContext("2d"),
+      ink = this.overlay.getContext("2d");
+    if (!ctx || !ink) throw new Error("Canvas 2D is unavailable.");
+    this.ctx = ctx;
+    this.ink = ink;
+    const shell = document.createElement("div");
+    shell.style.cssText =
+      "position:relative;width:100%;height:100%;min-height:160px;overflow:hidden;";
+    shell.setAttribute("data-malkari-chart", "");
+    for (const c of [this.canvas, this.overlay]) {
+      c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;";
+      shell.append(c);
+    }
+    this.overlay.style.touchAction = "none";
+    this.overlay.tabIndex = 0;
+    this.overlay.setAttribute("role", "img");
+    this.overlay.setAttribute(
+      "aria-label",
+      "Financial chart. Arrow keys pan, plus and minus zoom, Escape cancels drawing.",
+    );
+    host.append(shell);
+    this.cleanup.push(() => shell.remove());
+    this.observer = new ResizeObserver(() => this.resize());
+    this.observer.observe(shell);
+    this.bind();
+    this.resize();
+  }
+  private alive() {
+    if (this.dead) throw new Error("Chart has been destroyed.");
+  }
+  private emit<K extends keyof ChartEvents>(key: K, value: ChartEvents[K]) {
+    for (const fn of this.listeners.get(key) ?? [])
+      try {
+        fn(value);
+      } catch {
+        /* A host listener must not break rendering or feed delivery. */
+      }
+  }
+  on<K extends keyof ChartEvents>(
+    key: K,
+    fn: (event: ChartEvents[K]) => void,
+  ): () => void {
+    this.alive();
+    let set = this.listeners.get(key);
+    if (!set) this.listeners.set(key, (set = new Set()));
+    set.add(fn);
+    return () => set!.delete(fn);
+  }
+  private fail(error: unknown) {
+    const message =
+      error instanceof Error ? error.message : "Chart operation failed.";
+    this.emit("error", { message });
+    try {
+      this.opts.onError?.(message);
+    } catch {}
+  }
+  private resize() {
+    if (this.dead) return;
+    const rect = this.canvas.parentElement!.getBoundingClientRect();
+    this.width = Math.max(1, rect.width);
+    this.height = Math.max(160, rect.height);
+    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    for (const c of [this.canvas, this.overlay]) {
+      c.width = Math.round(this.width * ratio);
+      c.height = Math.round(this.height * ratio);
+      c.getContext("2d")!.setTransform(ratio, 0, 0, ratio, 0, 0);
+    }
+    this.schedule();
+  }
+  private schedule() {
+    if (!this.dead && !this.frame)
+      this.frame = requestAnimationFrame(() => {
+        this.frame = 0;
+        try {
+          this.render();
+        } catch (e) {
+          this.ctx.fillStyle = this.theme.background;
+          this.ctx.fillRect(0, 0, this.width, this.height);
+          this.ctx.fillStyle = this.theme.text;
+          this.ctx.fillText(
+            "Unable to render this view. Change the chart settings.",
+            16,
+            30,
+          );
+          this.fail(e);
+        }
+      });
+  }
+  private get theme(): Theme {
+    return { ...themes[this.opts.theme!], ...this.opts.colors };
+  }
+  private data(): Candle[] {
+    return this.replay === null
+      ? this.source
+      : this.source.slice(0, this.replay);
+  }
+  setData(input: readonly Candle[]): void {
+    this.alive();
+    const bars = validateBars(input).slice(-this.opts.maxBars!);
+    const wasReplaying = this.replay !== null;
+    this.source = bars;
+    this.replay = null;
+    this.confirmedTime = bars.at(-1)?.time ?? null;
+    this.confirmedClose = bars.at(-1)?.close ?? null;
+    this.count = Math.min(140, Math.max(12, bars.length));
+    this.start = Math.max(0, bars.length - this.count);
+    this.changed("set");
+    if (wasReplaying) this.emitReplay();
+  }
+  update(
+    input: Candle,
+    { confirmed = false }: { confirmed?: boolean } = {},
+  ): void {
+    this.alive();
+    if (this.replay !== null)
+      throw new Error("Stop replay before streaming updates.");
+    const b = validateBar(input),
+      last = this.source.at(-1);
+    if (last && b.time < last.time)
+      throw new RangeError(
+        "Updates may only replace the last bar or append a newer bar.",
+      );
+    const replace = last?.time === b.time,
+      following = this.start + this.count >= this.view.length - 1;
+    if (replace) this.source[this.source.length - 1] = b;
+    else this.source.push(b);
+    if (this.source.length > this.opts.maxBars!) {
+      this.source.shift();
+      if (!following) this.start = Math.max(0, this.start - 1);
+    }
+    if (following) this.start = Math.max(0, this.source.length - this.count);
+    if (
+      confirmed &&
+      (this.confirmedTime === null || b.time > this.confirmedTime)
+    ) {
+      const previous = this.confirmedClose;
+      this.confirmedTime = b.time;
+      this.confirmedClose = b.close;
+      if (previous !== null)
+        for (const alert of this.alerts)
+          if (
+            alert.enabled &&
+            (alert.direction === "above"
+              ? previous < alert.price && b.close >= alert.price
+              : previous > alert.price && b.close <= alert.price)
+          )
+            this.emit("alert", { alert: { ...alert }, candle: { ...b } });
+    }
+    this.changed(replace ? "replace" : "append");
+  }
+  private changed(change: "set" | "replace" | "append") {
+    this.dirty = true;
+    this.schedule();
+    this.emit("data", { count: this.data().length, change });
+  }
+  getData(): Candle[] {
+    this.alive();
+    return this.data().map((x) => ({ ...x }));
+  }
+  setOptions(input: Partial<ChartOptions>): void {
+    this.alive();
+    const next = options({ ...this.opts, ...input });
+    const previousType = this.opts.type;
+    this.opts = next;
+    if (this.source.length > next.maxBars!) {
+      const removed = this.source.length - next.maxBars!;
+      this.source = this.source.slice(removed);
+      if (this.replay !== null)
+        this.replay = Math.max(1, this.replay - removed);
+      this.start = Math.max(0, this.start - removed);
+    }
+    if (next.type !== previousType) this.fitContent();
+    this.dirty = true;
+    this.schedule();
+  }
+  getOptions(): ChartOptions {
+    return { ...this.opts, colors: { ...this.opts.colors } };
+  }
+  addStudy(input: Study): string {
+    this.alive();
+    if (this.studies.length >= 20) throw new RangeError("At most 20 studies.");
+    const s = validateStudy({
+      ...input,
+      id: input.id ?? `${input.type}-${crypto.randomUUID()}`,
+    });
+    if (this.studies.some((x) => x.id === s.id))
+      throw new Error("Duplicate study ID.");
+    this.studies.push(s);
+    this.dirty = true;
+    this.schedule();
+    return s.id!;
+  }
+  removeStudy(id: string): void {
+    this.alive();
+    this.studies = this.studies.filter((x) => x.id !== id);
+    this.dirty = true;
+    this.schedule();
+  }
+  getStudies(): Study[] {
+    return this.studies.map((x) => ({ ...x }));
+  }
+  addDrawing(input: Drawing): void {
+    this.alive();
+    const d = validateDrawing(input);
+    if (this.drawings.some((x) => x.id === d.id))
+      throw new Error("Duplicate drawing ID.");
+    if (this.drawings.length >= 200)
+      throw new RangeError("At most 200 drawings.");
+    this.drawings.push(d);
+    this.schedule();
+    this.emit("drawing", this.getDrawings());
+  }
+  removeDrawing(id: string): void {
+    this.alive();
+    this.drawings = this.drawings.filter((d) => d.id !== id);
+    this.schedule();
+    this.emit("drawing", this.getDrawings());
+  }
+  clearDrawings(): void {
+    this.alive();
+    this.drawings = [];
+    this.anchor = null;
+    this.schedule();
+    this.emit("drawing", []);
+  }
+  getDrawings(): Drawing[] {
+    return this.drawings.map((d) => ({
+      ...d,
+      points: d.points.map((p) => ({ ...p })),
+    }));
+  }
+  setDrawingTool(tool: DrawingType | "pan"): void {
+    this.alive();
+    if (
+      ![
+        "pan",
+        "horizontal",
+        "vertical",
+        "trend",
+        "rectangle",
+        "fibonacci",
+      ].includes(tool)
+    )
+      throw new TypeError("Invalid drawing tool.");
+    this.tool = tool;
+    this.anchor = null;
+    this.overlay.style.cursor = tool === "pan" ? "crosshair" : "copy";
+  }
+  addAlert(input: PriceAlert): void {
+    this.alive();
+    const a = validateAlert(input);
+    if (this.alerts.length >= 100 || this.alerts.some((x) => x.id === a.id))
+      throw new RangeError("Duplicate alert ID or alert limit reached.");
+    this.alerts.push(a);
+    this.schedule();
+  }
+  removeAlert(id: string): void {
+    this.alive();
+    this.alerts = this.alerts.filter((a) => a.id !== id);
+    this.schedule();
+  }
+  getAlerts(): PriceAlert[] {
+    return this.alerts.map((x) => ({ ...x }));
+  }
+  addComparison(id: string, points: readonly Point[], color = "#e5b96b"): void {
+    this.alive();
+    if (
+      !id ||
+      id.length > 80 ||
+      (!this.comparisons.has(id) && this.comparisons.size >= 5)
+    )
+      throw new RangeError("Comparison ID or limit invalid.");
+    this.comparisons.set(id, { points: validatePoints(points), color });
+    this.dirty = true;
+    this.schedule();
+  }
+  removeComparison(id: string): void {
+    this.alive();
+    this.comparisons.delete(id);
+    this.dirty = true;
+    this.schedule();
+  }
+  private prepare() {
+    if (!this.dirty) return;
+    const bars = this.data();
+    this.view =
+      this.opts.type === "heikin-ashi"
+        ? heikinAshi(bars)
+        : this.opts.type === "renko"
+          ? renko(
+              bars,
+              this.opts.renkoSize ??
+                Math.max(0.01, (bars.at(-1)?.close ?? 100) * 0.002),
+            )
+          : bars;
+    // Studies always use real source candles. Renko has a distinct, nonuniform index so studies are hidden there.
+    this.results =
+      this.opts.type === "renko"
+        ? []
+        : this.studies
+            .filter((s) => s.visible !== false)
+            .map((s) => calculateStudy(bars, s, this.opts.timezone));
+    if (this.opts.type !== "renko" && this.comparisons.size) {
+      const plots: StudyResult["plots"] = [];
+      for (const [id, c] of this.comparisons) {
+        const map = new Map(c.points.map((p) => [p.time, p.value]));
+        let base: number | null = null,
+          primary: number | null = null;
+        const values = bars.map((b) => {
+          const v = map.get(b.time);
+          if (v === undefined) return null;
+          if (base === null) {
+            base = v;
+            primary = b.close;
+          }
+          return (v / base - 1) * 100;
+        });
+        plots.push({ name: id, values, color: c.color });
+        if (plots.length === 1) {
+          const first = values.findIndex((x) => x !== null);
+          plots.unshift({
+            name: this.opts.instrument ?? "Primary",
+            values: bars.map((b, i) =>
+              i < first || first < 0 ? null : (b.close / primary! - 1) * 100,
+            ),
+            color: this.theme.accent,
+          });
+        }
+      }
+      this.results.push({
+        id: "comparison",
+        type: "roc",
+        pane: "separate",
+        plots,
+        levels: [0],
+      });
+    }
+    this.dirty = false;
+  }
+  fitContent(): void {
+    this.alive();
+    this.prepare();
+    this.count = Math.max(12, this.view.length);
+    this.start = 0;
+    this.schedule();
+    this.rangeChanged();
+  }
+  resetView(): void {
+    this.alive();
+    this.prepare();
+    this.count = Math.min(140, Math.max(12, this.view.length));
+    this.start = Math.max(0, this.view.length - this.count);
+    this.schedule();
+    this.rangeChanged();
+  }
+  getVisibleRange(): VisibleRange | null {
+    this.prepare();
+    const first = this.view[Math.floor(this.start)],
+      last =
+        this.view[
+          Math.min(this.view.length - 1, Math.ceil(this.start + this.count) - 1)
+        ];
+    return first && last ? { from: first.time, to: last.time } : null;
+  }
+  setVisibleRange(range: VisibleRange): void {
+    this.alive();
+    if (
+      !range ||
+      !Number.isFinite(range.from) ||
+      !Number.isFinite(range.to) ||
+      range.from > range.to
+    )
+      throw new TypeError("Invalid visible range.");
+    this.prepare();
+    const from = this.view.findIndex((b) => b.time >= range.from),
+      to = this.view.findIndex((b) => b.time > range.to);
+    if (from < 0) return;
+    this.start = from;
+    this.count = Math.max(2, (to < 0 ? this.view.length : to) - from);
+    this.schedule();
+    this.rangeChanged();
+  }
+  private rangeChanged() {
+    this.emit("range", this.getVisibleRange());
+  }
+  private clampView() {
+    this.count = Math.max(
+      8,
+      Math.min(Math.max(12, this.view.length), this.count),
+    );
+    this.start = Math.max(
+      0,
+      Math.min(Math.max(0, this.view.length - this.count), this.start),
+    );
+  }
+  private zoom(factor: number, x = this.plotWidth / 2) {
+    const index = this.start + (x / this.plotWidth) * this.count;
+    this.count *= factor;
+    this.clampView();
+    this.start = index - (x / this.plotWidth) * this.count;
+    this.clampView();
+    this.schedule();
+    this.rangeChanged();
+  }
+  private get plotWidth() {
+    return Math.max(1, this.width - 76);
+  }
+  private x(index: number) {
+    return ((index - this.start + 0.5) * this.plotWidth) / this.count;
+  }
+  private y(value: number, p: Pane) {
+    const v = p.log ? Math.log(value) : value;
+    return p.bottom - ((v - p.min) / (p.max - p.min)) * (p.bottom - p.top);
+  }
+  private priceAt(y: number, p: Pane) {
+    const n = p.min + ((p.bottom - y) / (p.bottom - p.top)) * (p.max - p.min);
+    return p.log ? Math.exp(n) : n;
+  }
+  private pane(
+    top: number,
+    bottom: number,
+    values: number[],
+    kind: Pane["kind"],
+    study?: StudyResult,
+  ): Pane {
+    const log = kind === "price" && this.opts.scale === "log";
+    const a = values
+      .filter((v) => Number.isFinite(v) && (!log || v > 0))
+      .map((v) => (log ? Math.log(v) : v));
+    let min = 0,
+      max = 1;
+    if (a.length) {
+      min = Infinity;
+      max = -Infinity;
+      for (const v of a) {
+        min = Math.min(min, v);
+        max = Math.max(max, v);
+      }
+    }
+    if (study?.bounds) {
+      [min, max] = study.bounds;
+    } else {
+      const pad = Math.max((max - min) * 0.09, Math.abs(max) * 0.001, 1e-8);
+      min -= pad;
+      max += pad;
+    }
+    return { top, bottom, min, max, kind, study, log };
+  }
+  private text(
+    text: string,
+    x: number,
+    y: number,
+    color = this.theme.muted,
+    align: CanvasTextAlign = "left",
+  ) {
+    this.ctx.fillStyle = color;
+    this.ctx.textAlign = align;
+    this.ctx.fillText(text, x, y);
+    this.ctx.textAlign = "left";
+  }
+  private line(
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+    dash: number[] = [],
+  ) {
+    const c = this.ctx;
+    c.strokeStyle = color;
+    c.setLineDash(dash);
+    c.beginPath();
+    c.moveTo(x1, y1);
+    c.lineTo(x2, y2);
+    c.stroke();
+    c.setLineDash([]);
+  }
+  private render() {
+    this.prepare();
+    this.clampView();
+    const c = this.ctx,
+      t = this.theme,
+      w = this.plotWidth,
+      h = this.height - 27;
+    c.fillStyle = t.background;
+    c.fillRect(0, 0, this.width, this.height);
+    c.font = `${this.opts.fontSize}px ui-monospace, SFMono-Regular, monospace`;
+    c.lineWidth = 1;
+    const from = Math.max(0, Math.floor(this.start)),
+      to = Math.min(this.view.length, Math.ceil(this.start + this.count) + 1),
+      visible = this.view.slice(from, to),
+      priceResults = this.results.filter((r) => r.pane === "price"),
+      separate = this.results.filter((r) => r.pane === "separate");
+    const volume = this.opts.showVolume && this.opts.type !== "renko",
+      units = 5 + (volume ? 1 : 0) + separate.length * 1.5,
+      unit = Math.max(1, h / units);
+    let bottom = unit * 5;
+    const values = visible.flatMap((b) => [b.high, b.low]);
+    for (const s of priceResults)
+      for (const p of s.plots)
+        for (const v of p.values.slice(from, to))
+          if (v !== null) values.push(v);
+    this.panes = [this.pane(20, bottom - 5, values, "price")];
+    if (volume) {
+      const vs = visible.map((b) => b.volume ?? 0),
+        p = this.pane(bottom + 15, bottom + unit - 4, vs, "volume");
+      p.min = 0;
+      this.panes.push(p);
+      bottom += unit;
+    }
+    for (const s of separate) {
+      const vals = s.plots.flatMap((p) =>
+        p.values.slice(from, to).filter((v): v is number => v !== null),
+      );
+      vals.push(...(s.levels ?? []));
+      this.panes.push(
+        this.pane(bottom + 19, bottom + unit * 1.5 - 5, vals, "study", s),
+      );
+      bottom += unit * 1.5;
+    }
+    for (const p of this.panes) {
+      this.line(0, p.top - 12, this.width, p.top - 12, t.border);
+      for (let j = 0; j <= 4; j++) {
+        const value = p.min + ((p.max - p.min) * j) / 4,
+          y = p.bottom - ((p.bottom - p.top) * j) / 4;
+        this.line(0, y, w, y, t.grid);
+        this.text(
+          this.format(p.log ? Math.exp(value) : value, p.kind),
+          w + 8,
+          y + 4,
+        );
+      }
+      for (let j = 0; j < 7; j++) {
+        const x = (w * j) / 6;
+        this.line(x, p.top, x, p.bottom, t.grid);
+      }
+      if (p.kind === "study") {
+        this.text(
+          p.study!.plots.map((x) => x.name).join(" · "),
+          8,
+          p.top - 4,
+          t.muted,
+        );
+        for (const level of p.study!.levels ?? []) {
+          const y = this.y(level, p);
+          if (y >= p.top && y <= p.bottom)
+            this.line(0, y, w, y, t.border, [4, 4]);
+        }
+      } else if (p.kind === "volume")
+        this.text("VOLUME · per bar", 8, p.top - 4);
+    }
+    const p = this.panes[0];
+    c.save();
+    c.beginPath();
+    c.rect(0, p.top, w, p.bottom - p.top);
+    c.clip();
+    if (["line", "area"].includes(this.opts.type!)) {
+      const points = visible.map((b, j) => ({
+        x: this.x(from + j),
+        y: this.y(b.close, p),
+      }));
+      if (points.length) {
+        c.beginPath();
+        points.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+        if (this.opts.type === "area") {
+          c.lineTo(points.at(-1)!.x, p.bottom);
+          c.lineTo(points[0].x, p.bottom);
+          c.closePath();
+          const g = c.createLinearGradient(0, p.top, 0, p.bottom);
+          g.addColorStop(0, t.accent);
+          g.addColorStop(1, t.background);
+          c.save();
+          c.globalAlpha = 0.25;
+          c.fillStyle = g;
+          c.fill();
+          c.restore();
+        }
+        c.beginPath();
+        points.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
+        c.strokeStyle = t.accent;
+        c.lineWidth = 1.8;
+        c.stroke();
+      }
+    } else
+      visible.forEach((b, j) => {
+        const x = this.x(from + j),
+          color = b.close >= b.open ? t.up : t.down,
+          body = Math.max(1, Math.min(20, (w / this.count) * 0.68)),
+          a = this.y(b.open, p),
+          z = this.y(b.close, p);
+        this.line(x, this.y(b.high, p), x, this.y(b.low, p), color);
+        if (this.opts.type === "ohlc") {
+          this.line(x - body / 2, a, x, a, color);
+          this.line(x, z, x + body / 2, z, color);
+        } else {
+          c.fillStyle =
+            this.opts.type === "hollow" && b.close >= b.open
+              ? t.background
+              : color;
+          c.strokeStyle = color;
+          c.fillRect(
+            x - body / 2,
+            Math.min(a, z),
+            body,
+            Math.max(1, Math.abs(a - z)),
+          );
+          c.strokeRect(
+            x - body / 2,
+            Math.min(a, z),
+            body,
+            Math.max(1, Math.abs(a - z)),
+          );
+        }
+      });
+    for (const r of priceResults) this.plot(r, p, from, to);
+    this.drawAnnotations(p);
+    c.restore();
+    for (const pane of this.panes.slice(1)) {
+      c.save();
+      c.beginPath();
+      c.rect(0, pane.top, w, pane.bottom - pane.top);
+      c.clip();
+      if (pane.kind === "volume")
+        visible.forEach((b, j) => {
+          if (b.volume === undefined) return;
+          const x = this.x(from + j),
+            y = this.y(b.volume, pane);
+          c.fillStyle = b.close >= b.open ? t.up : t.down;
+          c.globalAlpha = 0.53;
+          c.fillRect(
+            x - (w / this.count) * 0.32,
+            y,
+            Math.max(1, (w / this.count) * 0.64),
+            pane.bottom - y,
+          );
+        });
+      else this.plot(pane.study!, pane, from, to);
+      c.restore();
+    }
+    this.line(w, 0, w, this.height, t.border);
+    const labelCount = Math.max(2, Math.min(6, Math.floor(w / 150)));
+    for (let j = 0; j < labelCount; j++) {
+      const index = Math.min(
+          this.view.length - 1,
+          Math.floor(this.start + ((this.count - 1) * j) / (labelCount - 1)),
+        ),
+        b = this.view[index];
+      if (b)
+        this.text(
+          new Intl.DateTimeFormat("en-GB", {
+            timeZone: this.opts.timezone,
+            month: "short",
+            day: "2-digit",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+          }).format(b.time * 1000),
+          Math.min(w - 50, Math.max(45, this.x(index))),
+          this.height - 8,
+          t.muted,
+          "center",
+        );
+    }
+    const last = this.view.at(-1);
+    if (last) {
+      const y = this.y(last.close, p);
+      if (y >= p.top && y <= p.bottom) {
+        this.line(0, y, w, y, last.close >= last.open ? t.up : t.down, [3, 4]);
+        c.fillStyle = last.close >= last.open ? t.up : t.down;
+        c.fillRect(w, y - 9, 76, 18);
+        this.text(
+          last.close.toFixed(this.opts.precision),
+          w + 6,
+          y + 4,
+          t.background,
+        );
+      }
+      this.text(
+        `${this.opts.instrument ?? "Financial chart"}  ·  ${this.opts.type === "renko" ? "DERIVED RENKO · studies hidden" : this.opts.type === "heikin-ashi" ? "HEIKIN ASHI · studies on source OHLC" : "OHLC"}`,
+        10,
+        14,
+        t.text,
+      );
+    } else this.text("No data — connect a feed or setData()", 24, 55, t.text);
+    this.text("MALKARI", w - 10, p.bottom - 10, t.border, "right");
+    this.renderCrosshair();
+  }
+  private format(value: number, kind: string) {
+    if (kind !== "price" && Math.abs(value) >= 1e6)
+      return (value / 1e6).toFixed(1) + "m";
+    if (kind !== "price" && Math.abs(value) >= 1e3)
+      return (value / 1e3).toFixed(1) + "k";
+    return value.toFixed(kind === "price" ? this.opts.precision : 1);
+  }
+  private plot(result: StudyResult, p: Pane, from: number, to: number) {
+    const c = this.ctx;
+    for (const plot of result.plots) {
+      c.strokeStyle = plot.color;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      let connected = false;
+      for (let i = from; i < to; i++) {
+        const value = plot.values[i];
+        if (value === null || value === undefined || (p.log && value <= 0)) {
+          connected = false;
+          continue;
+        }
+        const x = this.x(i),
+          y = this.y(value, p);
+        if (plot.histogram) {
+          c.fillStyle = value >= 0 ? this.theme.up : this.theme.down;
+          const zero = this.y(0, p);
+          c.fillRect(
+            x - (this.plotWidth / this.count) * 0.3,
+            Math.min(y, zero),
+            Math.max(1, (this.plotWidth / this.count) * 0.6),
+            Math.max(1, Math.abs(y - zero)),
+          );
+        } else {
+          if (connected) c.lineTo(x, y);
+          else c.moveTo(x, y);
+          connected = true;
+        }
+      }
+      if (!plot.histogram) c.stroke();
+    }
+  }
+  private indexAt(time: number) {
+    if (!this.view.length) return -1;
+    let lo = 0,
+      hi = this.view.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (this.view[mid].time < time) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo > 0 &&
+      Math.abs(this.view[lo - 1].time - time) <
+        Math.abs(this.view[lo].time - time)
+      ? lo - 1
+      : lo;
+  }
+  private drawAnnotations(p: Pane) {
+    const c = this.ctx,
+      w = this.plotWidth;
+    for (const a of this.alerts) {
+      const y = this.y(a.price, p);
+      if (y >= p.top && y <= p.bottom) {
+        this.line(0, y, w, y, this.theme.accent, [5, 5]);
+        this.text(
+          `ALERT ${a.direction} ${a.price.toFixed(this.opts.precision)}`,
+          8,
+          y - 5,
+          this.theme.accent,
+        );
+      }
+    }
+    for (const d of this.drawings) {
+      const a = d.points[0],
+        b = d.points[1] ?? a,
+        x = this.x(this.indexAt(a.time)),
+        y = this.y(a.price, p),
+        xx = this.x(this.indexAt(b.time)),
+        yy = this.y(b.price, p),
+        color = d.color ?? "#e9bd75";
+      if (d.type === "horizontal") this.line(0, y, w, y, color, [6, 3]);
+      else if (d.type === "vertical")
+        this.line(x, p.top, x, p.bottom, color, [6, 3]);
+      else if (d.type === "trend") this.line(x, y, xx, yy, color);
+      else if (d.type === "rectangle") {
+        c.fillStyle = color;
+        c.strokeStyle = color;
+        c.globalAlpha = 0.1;
+        c.fillRect(x, y, xx - x, yy - y);
+        c.globalAlpha = 1;
+        c.strokeRect(x, y, xx - x, yy - y);
+      } else
+        for (const ratio of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]) {
+          const v = y + (yy - y) * ratio;
+          this.line(Math.min(x, xx), v, Math.max(x, xx), v, color, [4, 3]);
+          this.text(
+            `${ratio}  ${(a.price + (b.price - a.price) * ratio).toFixed(this.opts.precision)}`,
+            Math.min(x, xx) + 4,
+            v - 4,
+            color,
+          );
+        }
+      if (d.label) this.text(d.label, x + 6, y - 6, color);
+    }
+    if (this.anchor) {
+      const x = this.x(this.indexAt(this.anchor.time)),
+        y = this.y(this.anchor.price, p);
+      c.fillStyle = this.theme.accent;
+      c.beginPath();
+      c.arc(x, y, 4, 0, Math.PI * 2);
+      c.fill();
+    }
+  }
+  private renderCrosshair() {
+    const c = this.ink;
+    c.clearRect(0, 0, this.width, this.height);
+    if (this.hover === null || !this.view[this.hover] || !this.panes.length)
+      return;
+    const b = this.view[this.hover],
+      x = this.x(this.hover),
+      y = this.hoverY ?? this.y(b.close, this.panes[0]);
+    c.strokeStyle = this.theme.crosshair;
+    c.setLineDash([3, 4]);
+    c.beginPath();
+    c.moveTo(x, 0);
+    c.lineTo(x, this.height - 25);
+    c.moveTo(0, y);
+    c.lineTo(this.plotWidth, y);
+    c.stroke();
+    c.setLineDash([]);
+    const p = this.panes.find((p) => y >= p.top && y <= p.bottom);
+    if (p) {
+      c.font = `${this.opts.fontSize}px monospace`;
+      c.fillStyle = this.theme.text;
+      c.fillText(
+        this.format(this.priceAt(y, p), p.kind),
+        this.plotWidth + 5,
+        y - 5,
+      );
+    }
+  }
+  setCrosshair(time: number | null): void {
+    this.alive();
+    this.prepare();
+    this.hover = time === null ? null : this.indexAt(time);
+    this.hoverY = null;
+    this.renderCrosshair();
+  }
+  private bind() {
+    const el = this.overlay;
+    const bind = (
+      type: string,
+      fn: EventListener,
+      opts?: AddEventListenerOptions,
+    ) => {
+      el.addEventListener(type, fn, opts);
+      this.cleanup.push(() => el.removeEventListener(type, fn, opts));
+    };
+    const point = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+    bind("pointerdown", ((e: PointerEvent) => {
+      el.focus();
+      const q = point(e);
+      el.setPointerCapture(e.pointerId);
+      this.pointers.set(e.pointerId, q);
+      if (this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()];
+        this.pinch = {
+          distance: Math.hypot(a.x - b.x, a.y - b.y),
+          count: this.count,
+        };
+        this.drag = null;
+        return;
+      }
+      if (this.tool === "pan") this.drag = { x: q.x, start: this.start };
+      else if (
+        q.x <= this.plotWidth &&
+        q.y >= this.panes[0]?.top &&
+        q.y <= this.panes[0].bottom
+      ) {
+        const b =
+          this.view[
+            Math.floor(this.start + (q.x / this.plotWidth) * this.count)
+          ];
+        if (!b) return;
+        const anchor = {
+          time: b.time,
+          price: this.priceAt(q.y, this.panes[0]),
+        };
+        if (
+          this.tool === "horizontal" ||
+          this.tool === "vertical" ||
+          this.anchor
+        ) {
+          try {
+            this.addDrawing({
+              id: crypto.randomUUID(),
+              type: this.tool,
+              points: this.anchor ? [this.anchor, anchor] : [anchor],
+            });
+            this.anchor = null;
+          } catch (e) {
+            this.fail(e);
+          }
+        } else this.anchor = anchor;
+        this.schedule();
+      }
+    }) as EventListener);
+    bind("pointermove", ((e: PointerEvent) => {
+      const q = point(e);
+      if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, q);
+      if (this.pinch && this.pointers.size === 2) {
+        const [a, b] = [...this.pointers.values()],
+          distance = Math.hypot(a.x - b.x, a.y - b.y);
+        if (distance > 0) {
+          this.count = (this.pinch.count * this.pinch.distance) / distance;
+          this.clampView();
+          this.schedule();
+          this.rangeChanged();
+        }
+        return;
+      }
+      if (this.drag) {
+        this.start =
+          this.drag.start - ((q.x - this.drag.x) / this.plotWidth) * this.count;
+        this.clampView();
+        this.schedule();
+        this.rangeChanged();
+        return;
+      }
+      const i = Math.floor(this.start + (q.x / this.plotWidth) * this.count);
+      this.hover = q.x <= this.plotWidth && this.view[i] ? i : null;
+      this.hoverY = q.y;
+      this.renderCrosshair();
+      this.emit("crosshair", {
+        time: this.hover === null ? null : this.view[i].time,
+        candle: this.hover === null ? null : { ...this.view[i] },
+      });
+    }) as EventListener);
+    const end = ((e: PointerEvent) => {
+      this.pointers.delete(e.pointerId);
+      this.drag = null;
+      this.pinch = null;
+    }) as EventListener;
+    bind("pointerup", end);
+    bind("pointercancel", end);
+    bind("lostpointercapture", end);
+    bind("pointerleave", () => {
+      if (!this.drag) {
+        this.hover = null;
+        this.renderCrosshair();
+        this.emit("crosshair", { time: null, candle: null });
+      }
+    });
+    bind(
+      "wheel",
+      ((e: WheelEvent) => {
+        e.preventDefault();
+        const r = el.getBoundingClientRect();
+        this.zoom(
+          Math.exp(Math.max(-0.3, Math.min(0.3, e.deltaY * 0.0015))),
+          e.clientX - r.left,
+        );
+      }) as EventListener,
+      { passive: false },
+    );
+    bind("dblclick", () => this.resetView());
+    bind("keydown", ((e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        this.anchor = null;
+        this.setDrawingTool("pan");
+        this.schedule();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        this.zoom(0.8);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        this.zoom(1.25);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        this.start += (e.key === "ArrowLeft" ? -1 : 1) * this.count * 0.1;
+        this.clampView();
+        this.schedule();
+        this.rangeChanged();
+      }
+    }) as EventListener);
+  }
+  startReplay(revealed = 1): void {
+    this.alive();
+    if (
+      !Number.isInteger(revealed) ||
+      revealed < 1 ||
+      revealed > this.source.length
+    )
+      throw new RangeError(
+        "Replay reveal count must be within the loaded history.",
+      );
+    this.replay = revealed;
+    this.dirty = true;
+    this.resetView();
+    this.emitReplay();
+  }
+  stepReplay(bars = 1): void {
+    this.alive();
+    if (this.replay === null) throw new Error("Replay is not active.");
+    if (!Number.isInteger(bars) || bars < 1)
+      throw new RangeError("Replay step must be a positive integer.");
+    this.replay = Math.min(this.source.length, this.replay + bars);
+    this.dirty = true;
+    this.resetView();
+    this.emitReplay();
+  }
+  stopReplay(): void {
+    this.alive();
+    this.replay = null;
+    this.dirty = true;
+    this.resetView();
+    this.emitReplay();
+  }
+  private emitReplay() {
+    this.emit("replay", {
+      active: this.replay !== null,
+      revealed: this.data().length,
+      total: this.source.length,
+    });
+  }
+  saveLayout(): Layout {
+    const { onError, ...o } = this.opts;
+    return {
+      version: 1,
+      options: { ...o, colors: { ...o.colors } },
+      studies: this.getStudies(),
+      drawings: this.getDrawings(),
+      alerts: this.getAlerts(),
+    };
+  }
+  restoreLayout(input: Layout): void {
+    this.alive();
+    const value = validateLayout(input),
+      next = options(value.options);
+    this.opts = next;
+    this.studies = value.studies;
+    this.drawings = value.drawings;
+    this.alerts = value.alerts;
+    this.source = this.source.slice(-next.maxBars!);
+    if (this.replay !== null)
+      this.replay = Math.min(this.replay, this.source.length);
+    this.anchor = null;
+    this.dirty = true;
+    this.resetView();
+  }
+  exportCSV(): string {
+    this.alive();
+    return toCSV(this.data());
+  }
+  exportImage(): string {
+    this.alive();
+    this.render();
+    return this.canvas.toDataURL("image/png");
+  }
+  destroy(): void {
+    if (this.dead) return;
+    this.emit("destroy", undefined);
+    this.dead = true;
+    cancelAnimationFrame(this.frame);
+    this.observer.disconnect();
+    for (const fn of this.cleanup) fn();
+    this.cleanup = [];
+    this.listeners.clear();
+    this.source = [];
+    this.comparisons.clear();
+  }
+}
+export const createChart = (
+  container: HTMLElement | string,
+  options: ChartOptions = {},
+): FinancialChart => new FinancialChart(container, options);

@@ -1,0 +1,54 @@
+{
+  "name": "malkari-charts",
+  "version": "0.1.0",
+  "description": "An original dependency-free Canvas financial charting SDK with studies, drawings, replay and data-feed adapters",
+  "type": "module",
+  "main": "dist/malkari-charts.cjs",
+  "module": "dist/malkari-charts.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/malkari-charts.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/malkari-charts.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "docs",
+    "SECURITY.md"
+  ],
+  "sideEffects": false,
+  "license": "MIT",
+  "author": "Sreenivasulu Malkari",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/malkarisreenivasulu/malkari-charts.git"
+  },
+  "homepage": "https://malkarisreenivasulu.github.io/malkari-charts/",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/test.mjs",
+    "test:browser": "node scripts/browser.mjs",
+    "site": "node scripts/site.mjs",
+    "bench": "tsx scripts/bench.ts",
+    "scan": "node scripts/scan.mjs",
+    "prepack": "npm run build",
+    "test:package": "node scripts/package-smoke.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.58.2",
+    "prettier": "3.8.1",
+    "tsx": "4.23.15",
+    "typescript": "5.9.3"
+  }
+}

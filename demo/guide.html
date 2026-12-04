@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Developer guide · Malkari Charts</title>
+    <meta
+      name="description"
+      content="Install Malkari Charts, connect a normalized data feed and build with technical studies, drawings and replay."
+    />
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <style>
+      .docs {
+        max-width: 1040px;
+        padding: 65px 30px;
+        margin: auto;
+      }
+      .docs > p {
+        color: var(--muted);
+        max-width: 740px;
+        font-size: 15px;
+        line-height: 1.8;
+      }
+      .docs h1 {
+        font-size: 52px;
+      }
+      .docs h2 {
+        font-size: 29px;
+        letter-spacing: -0.7px;
+        font-weight: 450;
+        margin: 55px 0 18px;
+      }
+      .docs h3 {
+        font-size: 18px;
+        font-weight: 500;
+        margin: 25px 0 12px;
+      }
+      .docs pre {
+        margin: 20px 0;
+        font-size: 12px;
+      }
+      .docs a {
+        color: var(--green);
+      }
+      .docs .links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin: 30px 0;
+      }
+      .docs .links a {
+        padding: 10px 14px;
+        border: 1px solid var(--line);
+        border-radius: 5px;
+        font-size: 12px;
+      }
+      .docs table {
+        border-collapse: collapse;
+        width: 100%;
+        margin: 22px 0;
+        font-size: 12px;
+      }
+      .docs td,
+      .docs th {
+        text-align: left;
+        border: 1px solid var(--line);
+        padding: 12px 15px;
+      }
+      .docs th {
+        color: var(--muted);
+        font-weight: 500;
+      }
+      .callout {
+        border-left: 2px solid var(--green);
+        padding: 15px 20px;
+        background: var(--surface);
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.8;
+        margin: 25px 0;
+      }
+      .docs ol {
+        padding-left: 24px;
+        color: var(--muted);
+        line-height: 2;
+      }
+      .docs code {
+        font-family: ui-monospace, monospace;
+        font-size: 12px;
+      }
+      @media (max-width: 700px) {
+        .docs {
+          padding: 40px 22px;
+        }
+        .docs h1 {
+          font-size: 38px;
+        }
+        .docs pre {
+          font-size: 10px;
+          padding: 18px;
+        }
+        .docs td,
+        .docs th {
+          padding: 9px;
+          font-size: 10px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./"
+        ><img src="./mark.svg" width="30" height="30" alt="" />malkari<span
+          >charts</span
+        ><small>DEVELOPER GUIDE</small></a
+      >
+      <nav>
+        <a href="./">Demo ↗</a
+        ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
+          >GitHub ↗</a
+        >
+      </nav>
+    </header>
+    <main class="docs">
+      <div class="eyebrow">ORIGINAL ENGINE / OPEN SOURCE / MIT</div>
+      <h1>A chart is a starting point.<br /><em>Build what comes next.</em></h1>
+      <p>
+        Malkari Charts is a small, framework-independent TypeScript SDK. Bring
+        normalized OHLCV, choose your studies, and build the financial interface
+        your application needs.
+      </p>
+      <div class="links">
+        <a href="#start">01 / Get started</a
+        ><a href="#feeds">02 / Connect data</a
+        ><a href="#studies">03 / Add context</a
+        ><a href="#replay">04 / Explore</a
+        ><a href="./docs/API.md">Full API reference ↗</a>
+      </div>
+      <div class="callout">
+        v0.1.0 is a developer preview with an original Canvas renderer. It is
+        not a full ChartIQ or TradingView replacement. The demo is synthetic,
+        with no brokerage connection or order execution. Read the
+        <a href="./docs/ROADMAP.md">scope and roadmap</a> before choosing it for
+        production.
+      </div>
+      <h2 id="start">01 / Your first chart</h2>
+      <p>
+        The versioned GitHub release includes a ready-to-use SDK tarball. No
+        runtime dependencies. No npm registry publication at this release.
+      </p>
+      <pre>
+npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.1.0/malkari-charts-0.1.0.tgz</pre
+      >
+      <pre>&lt;div id="chart" style="height: 520px"&gt;&lt;/div&gt;</pre>
+      <pre><span>import</span> { createChart } <span>from</span> 'malkari-charts';
+
+<span>const</span> chart = createChart('#chart', {
+  instrument: <i>'RELIANCE'</i>, timezone: <i>'Asia/Kolkata'</i>,
+});
+
+chart.setData([
+  { time: 1791785700, open: 100, high: 103, low: 99, close: 102, volume: 1200 },
+  { time: 1791786000, open: 102, high: 105, low: 101, close: 104, volume: 1800 },
+]);
+chart.addStudy({ type: <i>'rsi'</i>, period: <b>14</b> });
+<span>// Supply more bars to finish the indicator warm-up.</span></pre>
+      <h3>Run the complete demo locally</h3>
+      <pre>
+git clone https://github.com/malkarisreenivasulu/malkari-charts.git
+cd malkari-charts
+npm ci
+npm run site
+python3 -m http.server 4173 --directory site-dist</pre
+      >
+      <p>
+        Open <a href="http://localhost:4173">localhost:4173</a>. The chart
+        container needs a defined height. Call <code>chart.destroy()</code> when
+        the view unmounts; see the
+        <a href="./docs/GETTING_STARTED.md">React lifecycle example</a>.
+      </p>
+      <h2 id="feeds">02 / Bring your data</h2>
+      <p>
+        The SDK works with history and full-bar streaming updates. Your host
+        application authenticates with the provider and maps its response into
+        the Candle contract.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th>
+            <th>Required contract</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>time</td>
+            <td>UTC epoch seconds; unique ascending integers</td>
+          </tr>
+          <tr>
+            <td>open / high / low / close</td>
+            <td>Finite positive prices; consistent high/low range</td>
+          </tr>
+          <tr>
+            <td>volume</td>
+            <td>
+              Optional, nonnegative per-bar volume; never cumulative day volume
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <pre><span>import</span> { connectFeed } <span>from</span> 'malkari-charts';
+
+<span>const</span> disconnect = await connectFeed(chart, yourFeed, {
+  symbol: <i>'RELIANCE'</i>, interval: <i>'5m'</i>,
+});
+
+<span>// Or normalize full bars yourself:</span>
+chart.update(fullBar, { confirmed: true });
+<span>// On cleanup:</span>
+disconnect();
+chart.destroy();</pre>
+      <div class="callout">
+        There is no built-in Jainam, Symphony XTS, Kite or exchange adapter in
+        this release. Implement one in your host application using its licensed
+        API. Keep credentials on your backend. Buffer/merge the
+        history-to-stream handoff, handle reconnects and catch update errors.
+        <a
+          href="./docs/GETTING_STARTED.md#3-connect-a-history-and-streaming-feed"
+          >Read the complete adapter contract ↗</a
+        >
+      </div>
+      <h2 id="studies">03 / Add technical context</h2>
+      <pre>
+chart.addStudy({ type: <i>'ema'</i>, period: <b>20</b>, color: <i>'#82abff'</i> });
+chart.addStudy({ type: <i>'supertrend'</i>, period: <b>10</b>, multiplier: <b>3</b> });
+chart.addStudy({ type: <i>'vwap'</i> });
+chart.addStudy({ type: <i>'adx'</i>, period: <b>14</b> });
+chart.addStudy({ type: <i>'rsi'</i>, period: <b>14</b> });</pre
+      >
+      <p>
+        16 study types include moving averages, volatility bands, momentum,
+        volume and trend context. ADX describes strength, not direction. All
+        calculations are causal with explicit null warm-ups. Read the
+        <a href="./docs/INDICATORS.md">formula and session conventions</a>
+        before comparing platforms.
+      </p>
+      <table>
+        <tbody>
+          <tr>
+            <th>Trend</th>
+            <td>SMA · EMA · WMA · HMA · Supertrend · ADX</td>
+          </tr>
+          <tr>
+            <th>Momentum</th>
+            <td>RSI · MACD · Stochastic · CCI · ROC</td>
+          </tr>
+          <tr>
+            <th>Volatility / volume</th>
+            <td>ATR · Bollinger · Donchian · VWAP · OBV</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        Studies use source OHLC in Heikin Ashi view. Fixed-box close-only Renko
+        hides studies and volume because its derived brick index is different.
+        Calendar-day VWAP is not trade-level or exchange-session VWAP.
+      </p>
+      <h2 id="replay">04 / Draw, replay, compare</h2>
+      <pre>chart.setDrawingTool(<i>'fibonacci'</i>); <span>// click two price anchors</span>
+chart.startReplay(<b>100</b>);           <span>// reveal only the first 100 source bars</span>
+chart.stepReplay(<b>1</b>);
+<span>const</span> csv = chart.exportCSV();   <span>// only revealed source bars</span>
+chart.stopReplay();
+<span>const</span> png = chart.exportImage();
+<span>const</span> layout = chart.saveLayout();</pre>
+      <p>
+        Link compatible charts with <code>linkCharts([first, second])</code>.
+        Add timestamp-aligned comparison points with <code>addComparison</code>.
+        Create local alert levels with <code>addAlert</code>; they emit only on
+        confirmed-close crossings, without execution or background delivery.
+      </p>
+      <h2>Build in the open.</h2>
+      <p>
+        Start with the <a href="./docs/API.md">API reference</a>,
+        <a href="./docs/GETTING_STARTED.md">step-by-step guide</a>,
+        <a href="./docs/PERFORMANCE.md">performance notes</a> and
+        <a href="./docs/ROADMAP.md">roadmap</a>. Independent indicator fixtures,
+        session calendars, incremental updates and richer drawing editing are
+        useful contribution areas.
+      </p>
+      <div class="links">
+        <a href="https://github.com/malkarisreenivasulu/malkari-charts"
+          >View source ↗</a
+        ><a
+          href="https://github.com/malkarisreenivasulu/malkari-charts/releases"
+          >Release downloads ↗</a
+        ><a href="./">Back to interactive demo ↗</a>
+      </div>
+    </main>
+    <footer>
+      <a class="brand" href="./">malkari<span>charts</span></a
+      ><span>© 2026 Sreenivasulu Malkari · MIT license</span
+      ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
+        >GitHub ↗</a
+      >
+    </footer>
+  </body>
+</html>
