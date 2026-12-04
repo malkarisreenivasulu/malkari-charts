@@ -18,7 +18,8 @@ export type ChartType =
   | "line"
   | "area"
   | "heikin-ashi"
-  | "renko";
+  | "renko"
+  | "footprint";
 export type StudyType =
   | "sma"
   | "ema"
@@ -35,7 +36,31 @@ export type StudyType =
   | "obv"
   | "cci"
   | "roc"
-  | "donchian";
+  | "donchian"
+  | "rma"
+  | "dema"
+  | "tema"
+  | "trima"
+  | "vwma"
+  | "keltner"
+  | "envelopes"
+  | "ichimoku"
+  | "psar"
+  | "williamsr"
+  | "mfi"
+  | "cmf"
+  | "aroon"
+  | "awesome"
+  | "momentum"
+  | "stddev"
+  | "bbwidth"
+  | "zscore"
+  | "stochrsi"
+  | "coppock"
+  | "ultimate"
+  | "trix"
+  | "dpo"
+  | "choppiness";
 export interface Study {
   id?: string;
   type: StudyType;
@@ -69,14 +94,24 @@ export type DrawingType =
   | "horizontal"
   | "vertical"
   | "trend"
+  | "ray"
+  | "extended"
+  | "arrow"
   | "rectangle"
-  | "fibonacci";
+  | "ellipse"
+  | "fibonacci"
+  | "measure"
+  | "text";
 export interface Drawing {
   id: string;
   type: DrawingType;
   points: Anchor[];
   color?: string;
   label?: string;
+  locked?: boolean;
+  visible?: boolean;
+  lineWidth?: number;
+  dash?: "solid" | "dashed" | "dotted";
 }
 export interface PriceAlert {
   id: string;
@@ -107,6 +142,9 @@ export interface ChartOptions {
   scale?: "linear" | "log";
   renkoSize?: number;
   fontSize?: number;
+  barSpacing?: number;
+  pixelRatio?: number;
+  priceOnlyAutoScale?: boolean;
   onError?: (message: string) => void;
 }
 export interface VisibleRange {
@@ -121,6 +159,7 @@ export interface Layout {
   alerts: PriceAlert[];
 }
 export interface ChartEvents {
+  selection: Drawing | null;
   destroy: undefined;
   crosshair: { time: number | null; candle: Candle | null };
   range: VisibleRange | null;

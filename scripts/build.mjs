@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync as readPackage } from "node:fs";
+const version = JSON.parse(readPackage("package.json", "utf8")).version;
 mkdirSync("dist", { recursive: true });
 for (const [format, outfile] of [
   ["esm", "dist/malkari-charts.js"],
@@ -17,7 +18,9 @@ for (const [format, outfile] of [
     minify: true,
     sourcemap: false,
     legalComments: "inline",
-    banner: { js: "/*! Malkari Charts v0.1.0 | MIT | Sreenivasulu Malkari */" },
+    banner: {
+      js: `/*! Malkari Charts v${version} | MIT | Sreenivasulu Malkari */`,
+    },
   });
 execFileSync(process.execPath, ["node_modules/typescript/bin/tsc"], {
   stdio: "inherit",

@@ -9,7 +9,7 @@
       content="Install Malkari Charts, connect a normalized data feed and build with technical studies, drawings and replay."
     />
     <link rel="icon" href="./mark.svg" />
-    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./style.css?v=0.2.0" />
     <style>
       .docs {
         max-width: 1040px;
@@ -138,7 +138,7 @@
         ><a href="./docs/API.md">Full API reference ↗</a>
       </div>
       <div class="callout">
-        v0.1.0 is a developer preview with an original Canvas renderer. It is
+        v0.2.0 is a developer preview with an original Canvas renderer. It is
         not a full ChartIQ or TradingView replacement. The demo is synthetic,
         with no brokerage connection or order execution. Read the
         <a href="./docs/ROADMAP.md">scope and roadmap</a> before choosing it for
@@ -150,7 +150,7 @@
         runtime dependencies. No npm registry publication at this release.
       </p>
       <pre>
-npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.1.0/malkari-charts-0.1.0.tgz</pre
+npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.2.0/malkari-charts-0.2.0.tgz</pre
       >
       <pre>&lt;div id="chart" style="height: 520px"&gt;&lt;/div&gt;</pre>
       <pre><span>import</span> { createChart } <span>from</span> 'malkari-charts';
@@ -239,7 +239,7 @@ chart.addStudy({ type: <i>'adx'</i>, period: <b>14</b> });
 chart.addStudy({ type: <i>'rsi'</i>, period: <b>14</b> });</pre
       >
       <p>
-        16 study types include moving averages, volatility bands, momentum,
+        40 study types include moving averages, volatility bands, momentum,
         volume and trend context. ADX describes strength, not direction. All
         calculations are causal with explicit null warm-ups. Read the
         <a href="./docs/INDICATORS.md">formula and session conventions</a>
@@ -279,6 +279,27 @@ chart.stopReplay();
         Add timestamp-aligned comparison points with <code>addComparison</code>.
         Create local alert levels with <code>addAlert</code>; they emit only on
         confirmed-close crossings, without execution or background delivery.
+      </p>
+      <h2>05 / Flow, options and evidence</h2>
+      <p>
+        v0.2 adds editable drawings with undo/redo, searchable indicators,
+        trade-based profiles and footprints, an explainable historical Evidence
+        Lens, and expiration option-leg payoff tools. Read the
+        <a href="./docs/ADVANCED.md">advanced-data contracts</a> and
+        <a href="./docs/PERFORMANCE.md">measured performance limits</a>, then
+        try the <a href="./examples.html">runnable examples</a>.
+      </p>
+      <pre>
+chart.setTradeData(yourClassifiedTrades, { binSize: 2, barSeconds: 300 });
+chart.setVolumeProfileVisible(true);
+const flow = chart.getFlowSnapshot();
+const evidence = chart.getTrendLens();</pre
+      >
+      <p>
+        Real profiles require individual trade price and size; aggressor delta
+        requires a supplied side. OHLCV-only CSV imports do not provide these.
+        Options tools calculate expiry intrinsic payoff, not live option
+        valuation, Greeks or margin.
       </p>
       <h2>Build in the open.</h2>
       <p>

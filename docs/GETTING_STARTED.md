@@ -54,7 +54,7 @@ try {
 }
 ```
 
-`yourConnection`, `/your-own-backend/history`, `event.fullBar` and `event.isClosed` are explanatory placeholders. The SDK does not ship a Jainam, XTS, Kite or any other broker client. Feed authentication belongs to your application. Never put broker app secrets in a public browser bundle, GitHub Pages, screenshots or saved layouts.
+`yourConnection`, `/your-own-backend/history`, `event.fullBar` and `event.isClosed` are explanatory placeholders. The SDK does not ship a Jainam, XTS, Kite or any other broker client. Trade-level flow requires an additional licensed individual-trade feed; OHLCV does not provide aggressor side. Feed authentication belongs to your application. Never put broker app secrets in a public browser bundle, GitHub Pages, screenshots or saved layouts.
 
 History and subscription must have a **gap-free handoff managed by your adapter** (for example, buffer the socket while obtaining history and merge by timestamp). `connectFeed` obtains history then subscribes; it does not invent missing bars, reconcile out-of-order ticks or guarantee provider delivery. Supply only unique ordered history and latest-bar updates. Bound provider messages and catch asynchronous update errors in your subscription callback.
 
@@ -95,7 +95,7 @@ const layout = chart.saveLayout(); // options, studies, drawings, alerts only
 chart.restoreLayout(layout);      // validates before mutation
 ```
 
-Drawings have add/remove/clear APIs; this release does not offer drag handles, selection editing, undo history or freehand tools. The demo's undo button removes the last added drawing. PNG contains the chart, not the entire application interface or crosshair overlay. Take browser screenshots for full workspace imagery.
+Drawings support selection, drag handles, whole-object movement, styles, visibility, locks and undo/redo. There is no freehand tool. Use `updateDrawing`, `selectDrawing`, `undoDrawing` and `redoDrawing` for host controls. PNG contains the chart, not the entire application interface or crosshair overlay. Take browser screenshots for full workspace imagery.
 
 Layout data is not market history, replay progress, feed configuration, comparison data or pan/zoom state. Treat externally supplied layouts as untrusted and handle validation exceptions. Do not use instrument names, drawing labels or IDs as secret storage.
 
@@ -111,3 +111,7 @@ unlink();
 ```
 
 Use compatible timeframes. The primary return series uses the first comparison's first matching source timestamp as its baseline. Each comparison starts at its own first match; for a fair multi-series comparison use the same start and timestamps. Comparisons are hidden in Renko mode.
+
+## 7. Advanced workspace
+
+See [ADVANCED.md](ADVANCED.md) for explicit trade inputs, volume profile/value area conventions, footprint/CVD boundaries, options expiry payoff and the historical Evidence Lens. The [runnable examples](https://malkarisreenivasulu.github.io/malkari-charts/examples.html) use actual SDK functions and synthetic fixtures.

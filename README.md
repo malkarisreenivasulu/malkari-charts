@@ -1,48 +1,44 @@
 <div align="center">
-
 <img src="demo/mark.svg" width="64" alt="Malkari Charts logo">
 
 # Malkari Charts
 
-**The market is your canvas.**
+**Clarity at every scale.**
 
-An original, MIT-licensed financial charting SDK in TypeScript and Canvas 2D.<br>
-16 technical studies · 7 chart views · Drawings · Replay · Feed adapters
+Original open-source financial charts, trade-level flow and options research tools.<br>
+40 indicators · Editable drawings · Evidence Lens · Volume profile · Touch support
 
-[**Open interactive demo ↗**](https://malkarisreenivasulu.github.io/malkari-charts/) · [Integration guide](docs/GETTING_STARTED.md) · [API reference](docs/API.md) · [Download](https://github.com/malkarisreenivasulu/malkari-charts/releases)
+[**Open workspace**](https://malkarisreenivasulu.github.io/malkari-charts/) · [**Runnable examples**](https://malkarisreenivasulu.github.io/malkari-charts/examples.html) · [Developer guide](https://malkarisreenivasulu.github.io/malkari-charts/guide.html) · [Release downloads](https://github.com/malkarisreenivasulu/malkari-charts/releases)
 
-![Dark workspace with original financial charts and study stack](demo/shots/workspace-dark.png)
-
+![Actual workspace with charts and explainable evidence](demo/shots/evidence-lens.png)
 </div>
 
-## Why this project exists
+## A chart with the reasoning attached
 
-Financial software deserves an open, understandable charting foundation that developers can embed and extend. Malkari Charts implements its own renderer, indicator calculations, interactions and feed contract. It does not wrap TradingView, ChartIQ, OpenAlgo Charts or another chart engine. Those products are useful points of reference, not code dependencies or affiliations.
+Malkari Charts is an original MIT-licensed TypeScript/Canvas SDK. The v0.2 preview brings the analysis next to the chart: inspect why technical readings agree or contradict each other, explore genuine trade-level volume inputs, edit drawings and evaluate option-leg expiry payoffs. No runtime dependencies, accounts or hidden order execution.
 
-**v0.1.0 is a developer preview**, not a claim of feature parity, institutional readiness or being the best or fastest library. This release makes a useful core available with tests, real screenshots and honest boundaries. Contributions can grow it into something much broader.
+**The distinctive workflow is the Evidence Lens**: pin the crosshair to a historical bar and inspect ADX strength, directional movement, RSI, Supertrend, VWAP and EMA with their actual values and explicit rules. Higher-resolution context uses complete source-bar groups only. Agreement is not a calibrated success probability; the indicators share inputs and can fail together.
 
-The public demo runs on generated, explicitly labeled synthetic OHLCV. Symbol names identify illustrative scenarios. There are no live exchange prices, brokerage credentials, analytics trackers or trading endpoints in the demo. All data processing takes place in your browser.
+This is a working developer preview with a bounded scope, not a claim of full ChartIQ/TradingView/OpenAlgo parity, institutional certification or being the fastest charting library. The engine is original; it does not wrap or copy those chart engines. [Scope and roadmap](docs/ROADMAP.md).
 
-## What you can build today
+## What's included
 
-| Area | Included in v0.1.0 |
+| Area | v0.2 functionality |
 |---|---|
-| Price views | Candles, hollow candles, OHLC, line, area, Heikin Ashi, fixed-size close-only Renko |
-| Technical studies | SMA, EMA, WMA, HMA, Bollinger Bands, VWAP, Supertrend, RSI, MACD, ADX/+DI/−DI, ATR, Stochastic, OBV, CCI, ROC, Donchian |
-| Navigation | Pan, wheel zoom, touch pan/pinch, keyboard navigation, crosshair, fit/reset, visible time range |
-| Scales | Automatic visible-range price scale, linear/log primary scale, independent study panes |
-| Drawings | Horizontal/vertical lines, trend lines, rectangles, Fibonacci retracements; add/remove/clear APIs |
-| Data | Strict UTC OHLCV validation, history + append/tail-replace updates, cancelable feed connections |
-| Analysis | Source-bar replay, linked chart ranges/crosshairs, exact-time comparison returns |
-| Alerts | Local confirmed-bar crossing events; no orders or background delivery |
-| Export | Source OHLCV CSV, chart PNG, versioned layouts without data/feed objects |
-| Packaging | ES module, CommonJS, standalone browser bundle and TypeScript declarations; no runtime dependencies |
+| Indicator library | 40 implemented study types, search, categories, local favorites, descriptions, editable applicable inputs, visibility and presets |
+| Price views | Candles, hollow candles, OHLC, line, area, Heikin Ashi and fixed-size close-only Renko; trade-input footprint view |
+| Drawings | 11 tools; selection, anchor dragging, whole-object movement, labels, line styles, locking, visibility, magnet and 100-step undo/redo |
+| Trade-level flow | Visible-range volume profile, POC, contiguous value area, classified delta, cumulative delta and per-bar bid × ask footprints |
+| Options Lab | Editable long straddle/strangle, debit spreads and iron-condor templates; expiry payoff, exact break-evens and global risk extrema |
+| Evidence Lens | Rule-based source/cursor context, conflicting readings, complete-group higher resolutions and exportable evidence |
+| Navigation | Pixel-based candle density, mouse/keyboard navigation, touch pan/pinch, crosshair, fit/reset, fullscreen and linked views |
+| Performance | Incremental append/tail caches for 11 core studies, exact range indexes, dense-view OHLC envelopes and frame-coalesced rendering |
+| Data/export | Cancelable history/stream adapters, replay, local confirmed alerts, CSV, PNG and backward-compatible version 1 layouts |
+| Packaging | ESM, CommonJS, browser bundle and declarations; dependency-free runtime |
 
-Read [the scope and roadmap](docs/ROADMAP.md) before depending on a specific capability. This is a **positive-price, time-based OHLCV engine**, not an order-book, options-pricing or exchange-connectivity platform.
+The 40 indicators include SMA, EMA, WMA, HMA, RMA, DEMA, TEMA, TRIMA, VWMA, Bollinger, Keltner, Envelopes, VWAP, Supertrend, Ichimoku lines, Parabolic SAR, RSI, MACD, ADX, ATR, Stochastic, Stochastic RSI, Williams %R, MFI, CMF, OBV, CCI, ROC, Momentum, Aroon, Awesome, Donchian, Standard Deviation, Bollinger Bandwidth, Z-score, Coppock, Ultimate, TRIX, DPO and Choppiness. [Formula conventions](docs/INDICATORS.md).
 
-## Install and run
-
-Node.js 22 or 24 is recommended for development. The SDK targets modern browsers with Canvas 2D, ResizeObserver and ES2022 support.
+## Try it locally
 
 ```sh
 git clone https://github.com/malkarisreenivasulu/malkari-charts.git
@@ -52,85 +48,87 @@ npm run site
 python3 -m http.server 4173 --directory site-dist
 ```
 
-Open <http://localhost:4173>. No login, broker account or API key is required. Stop the local server with Ctrl+C.
+Open <http://localhost:4173>. Stop the server with Ctrl+C. Release downloads also include a prebuilt demo ZIP: extract it, enter `malkari-charts-demo`, and run `python3 -m http.server 4173`; no build step needed.
 
-The release tarball is installable into your own application:
+Install the SDK into your application:
 
 ```sh
-npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.1.0/malkari-charts-0.1.0.tgz
+npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.2.0/malkari-charts-0.2.0.tgz
 ```
 
-This project is **not published to the npm registry** at this release. Use the GitHub release tarball or `npm pack` from a checkout; do not assume that `npm install malkari-charts` resolves to this project.
-
-```html
-<div id="chart" style="height: 520px"></div>
-```
+This project is not published to the npm registry. Use the release tarball; a registry package of the same name must not be assumed to be this project.
 
 ```ts
 import { createChart } from 'malkari-charts';
 
-const chart = createChart('#chart', {
-  instrument: 'RELIANCE',
-  timezone: 'Asia/Kolkata',
+const chart = createChart('#chart', { // give the container an explicit height
+  instrument: 'RELIANCE', timezone: 'Asia/Kolkata',
+  barSpacing: 8, priceOnlyAutoScale: true,
 });
-
-// UTC epoch seconds. Volume is per bar, not cumulative day volume.
-chart.setData([
-  { time: 1791785700, open: 100, high: 103, low: 99, close: 102, volume: 1200 },
-  { time: 1791786000, open: 102, high: 105, low: 101, close: 104, volume: 1800 },
-]);
-chart.addStudy({ type: 'ema', period: 20, color: '#82abff' });
+chart.setData(yourOHLCV); // UTC epoch seconds, positive OHLC, per-bar volume
 chart.addStudy({ type: 'supertrend', period: 10, multiplier: 3 });
 chart.addStudy({ type: 'adx', period: 14 });
-chart.addStudy({ type: 'rsi', period: 14 });
+chart.setDrawingTool('fibonacci');
 
-// More history is needed before these indicators finish warming up.
-// On component unmount: chart.destroy();
+// Optional: individual trades with provider-supplied aggressor side.
+chart.setTradeData(yourTrades, { binSize: 2, barSeconds: 300, valueArea: 0.7 });
+chart.setVolumeProfileVisible(true);
+const flow = chart.getFlowSnapshot();
+const evidence = chart.getTrendLens();
+
+// Release observers, canvases and attached feeds on component unmount.
+chart.destroy();
 ```
 
-See [React cleanup, streaming and framework-free examples](docs/GETTING_STARTED.md). Import `dist/malkari-charts.browser.js` to expose `window.MalkariCharts` without a bundler.
+[Step-by-step setup and React lifecycle](docs/GETTING_STARTED.md) · [API](docs/API.md) · [Flow, options and evidence contracts](docs/ADVANCED.md).
 
-## Screenshots from the running application
+## Real captures of the running application
 
-No mockups or proprietary chart screenshots. Reproduce these with `npm run site && npm run test:browser` (Chrome on macOS, or install Playwright Chromium elsewhere).
-
-| Light workspace | Linked views |
+| Indicator library | Order flow |
 |---|---|
-| ![Light chart workspace](demo/shots/workspace-light.png) | ![Linked line and candle charts](demo/shots/linked-charts.png) |
+| ![Searchable categorized indicator dialog](demo/shots/indicator-library.png) | ![Volume profile, CVD and footprint](demo/shots/order-flow.png) |
 
-| Bar replay | Mobile |
+| Options Lab | Light workspace |
 |---|---|
-| ![Replay with only revealed bars](demo/shots/replay.png) | [![Mobile layout](demo/shots/mobile.png)](demo/shots/mobile.png) |
+| ![Editable options legs and payoff](demo/shots/options-lab.png) | ![Light theme](demo/shots/workspace-light.png) |
 
-## Data and indicator correctness
+[Footprint chart](demo/shots/footprint.png) · [Drawing editor](demo/shots/drawing-editor.png) · [Mobile screenshot](demo/shots/mobile.png) · [Linked charts](demo/shots/linked-charts.png) · [Replay](demo/shots/replay.png). These are screenshots, not design mockups. Recreate them with the browser checks.
 
-- Bars must have unique ascending integer timestamps in **UTC epoch seconds** and finite positive OHLC values within a consistent high/low range. Negative prices, spreads and zero-price instruments are outside this release's contract.
-- `update` accepts a full latest-bar replacement or a newer full bar. Older updates throw. The host constructs bars from real trades or authoritative OHLC snapshots; a quote is not a completed OHLC bar.
-- Missing volume stays unknown. VWAP becomes unknown for the rest of that calendar-day session; OBV stays unknown after a missing-volume bar. No fabricated liquidity.
-- Moving averages and Wilder smoothing have explicit warm-ups. All study plots emit `null` until ready. Formulas and seed conventions are in [INDICATORS.md](docs/INDICATORS.md).
-- Studies use source candles in Heikin Ashi mode. Renko is a nonuniform derived series and hides studies and volume. Derived prices are not executable quotes.
-- Replay calculations and CSV exports use the revealed source prefix. This is a study tool, not a backtesting engine with fill models.
-- ADX describes strength, not direction; RSI, moving averages, VWAP and Supertrend can lag and whipsaw. No indicator guarantees catching a trend or making a profit.
+## Speed, with measurements
 
-## Verification
+The [committed benchmark artifacts](docs/benchmarks/) report exact workloads and environments. The local 100,000-bar Chromium run uses five studies, a 1200×650 chart and pixel ratio 1. It measures **renderer CPU**, not end-to-end market latency or GPU presentation. Dense panning and forming-candle updates are reported with p50/p95 samples. A 10,000-update synchronous burst also checks frame coalescing.
+
+`npm run bench` separately compares full-reference calculations and cached tail replacements on 20,000 bars. This is a computation comparison within this project, not a competitor result. History eviction, changed settings, replay rewind and unsupported incremental studies can trigger full recalculation. Large trade batches and many panes also have costs. [Method, limits and reproduction](docs/PERFORMANCE.md).
+
+## Mobile support
+
+The workspace has touch-sized controls, a searchable bottom-sheet indicator picker, responsive research panels and pixel-based candle density. Chromium and WebKit checks exercise iPhone, Pixel and iPad emulation in portrait and landscape. Chromium additionally receives native multi-touch pinch events. This is browser emulation, not physical-device certification. Modern ES2022/Canvas/ResizeObserver/PointerEvent browsers are required; no native mobile wrapper is included.
+
+## Data boundaries
+
+The public demo uses **synthetic candles, individual trades and premiums**. Its fixture constructs trades consistent with its generated bars; that is not a method of reconstructing real historical order flow. CSV imports stay local and supply OHLCV only, so they do not acquire a fabricated footprint/profile. No live exchange, option-chain or broker feed is connected. Bring a licensed adapter for real data; keep private credentials on your backend.
+
+Replay exposes the revealed source prefix to studies, evidence, flow bounds and CSV. Drawings remain user annotations, so it is not a blind backtesting environment. Volume profile uses explicit trade price/size. Unknown aggressor side contributes to total volume, not delta. This is not an L2 depth/order-book reconstruction.
+
+Options calculations are expiration intrinsic payoff only. Quantity means underlying units, not lots. No IV, Greeks, margin, early exercise, fees, taxes or execution is modeled. Unbounded loss is explicit. Indicators and payoffs are decision-support tools, not trade recommendations or guarantees.
+
+## Verify and contribute
 
 ```sh
 npm run typecheck
 npm test
 npm run site
-npx playwright install chromium     # Linux/Windows; macOS uses installed Google Chrome
+npx playwright install chromium webkit  # macOS checks use installed Chrome by default
 npm run test:browser
+npm run test:advanced
+npm run test:mobile
+PLAYWRIGHT_BROWSER=webkit npm run test:mobile
+npm run test:package
 npm run scan
 npm run bench
-npm pack
+npm run bench:browser
 ```
 
-Tests cover hand-computed fixtures, warm-ups, missing volume, prefix causality, input rejection, malformed layouts, feed races, cancellation, replay isolation, confirmed alerts, interactions, exports and responsive layout. GitHub Actions also installs the packed SDK in a fresh directory and checks ESM/CommonJS/type declarations. These are useful checks, not independent financial certification or exhaustive browser coverage.
+CI checks the SDK on Linux/macOS/Windows and browser behavior in Chromium/WebKit. Tests cover reference fixtures, prefix causality, incremental/full equivalence, scale indexes, drawing history and actual pointer editing, trade-volume conservation, replay boundaries, option extrema, package consumers and responsive interactions.
 
-The renderer draws the visible window but **recalculates studies over the retained source on each data change**. History is bounded by `maxBars` (default 20,000, maximum 100,000). Very large data, many study panes or high-frequency bursts need host-side batching and measurement. There is no claimed million-bar or exchange-TBT performance guarantee. [Benchmark method](docs/PERFORMANCE.md).
-
-## Contribute
-
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [the roadmap](docs/ROADMAP.md) and [security guidance](SECURITY.md). Useful next contributions: independent formula fixtures, exchange-session calendars, incremental studies, accessible data tables, richer drawing editing and browser coverage. Open an issue with a reproducible synthetic fixture before a major API change.
-
-MIT © 2026 Sreenivasulu Malkari. Market data, broker APIs, exchange trademarks and redistribution rights are separate from this code license. No affiliation with ChartIQ, TradingView or any named broker/exchange is implied.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [the roadmap](docs/ROADMAP.md). MIT © 2026 Sreenivasulu Malkari. Exchange data, API access and trademarks carry separate rights; there is no affiliation with named platforms or brokers.

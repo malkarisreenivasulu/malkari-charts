@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Runnable examples · Malkari Charts</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css?v=0.2.0" />
+    <style>
+      .example-intro {
+        max-width: 1360px;
+        margin: 50px auto 30px;
+        padding: 0 25px;
+      }
+      .example-intro h1 {
+        font-size: 44px;
+        margin: 15px 0;
+      }
+      .example-intro p {
+        font-size: 15px;
+        color: var(--muted);
+        max-width: 740px;
+        line-height: 1.8;
+      }
+      .examples {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 25px;
+        max-width: 1360px;
+        padding: 0 25px;
+        margin: 40px auto;
+      }
+      .example {
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--surface);
+      }
+      .example > header {
+        padding: 20px 22px;
+        border-bottom: 1px solid var(--line);
+      }
+      .example h2 {
+        font-size: 21px;
+        font-weight: 500;
+        letter-spacing: -0.4px;
+        margin: 0 0 9px;
+      }
+      .example p {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.8;
+        margin: 0;
+      }
+      .example-controls {
+        padding: 12px;
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      .example-controls button,
+      .example-controls select {
+        font-size: 12px;
+      }
+      .example-chart {
+        height: 380px;
+      }
+      .example-readout {
+        padding: 12px 18px;
+        font:
+          11px/1.8 ui-monospace,
+          monospace;
+        color: var(--green);
+        min-height: 58px;
+        border-top: 1px solid var(--line);
+      }
+      details {
+        border-top: 1px solid var(--line);
+        padding: 14px 20px;
+      }
+      summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      pre {
+        font:
+          11px/1.7 ui-monospace,
+          monospace;
+        white-space: pre-wrap;
+        word-break: break-word;
+        padding-top: 15px;
+        color: var(--text);
+      }
+      #payoff-example svg {
+        display: block;
+        width: 100%;
+        height: 320px;
+      }
+      #perf-status {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .examples-note {
+        max-width: 1310px;
+        margin: 40px auto;
+        padding: 20px 25px;
+        border: 1px solid var(--line);
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.8;
+      }
+      @media (max-width: 760px) {
+        .examples {
+          grid-template-columns: 1fr;
+          padding: 0 15px;
+          gap: 20px;
+        }
+        .example-intro {
+          margin-top: 35px;
+          padding: 0 20px;
+        }
+        .example-intro h1 {
+          font-size: 34px;
+        }
+        .example-chart {
+          height: 370px;
+        }
+        .example-controls button,
+        .example-controls select {
+          min-height: 44px;
+        }
+        .example-readout {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./"
+        ><img src="./mark.svg" alt="" width="32" height="32" />malkari<span
+          >charts</span
+        ><small>EXAMPLES</small></a
+      >
+      <nav>
+        <a href="./">Workspace</a><a href="./guide.html">Developer guide</a
+        ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
+          >GitHub</a
+        >
+      </nav>
+    </header>
+    <section class="example-intro">
+      <span class="eyebrow">RUN THE ENGINE. READ THE CODE.</span>
+      <h1>A small idea.<br /><em>A working example.</em></h1>
+      <p>
+        Four focused examples of the original SDK. All market data and option
+        premiums are synthetic. Open the code below each example to see the
+        function used to initialize it.
+      </p>
+    </section>
+    <main class="examples">
+      <article class="example">
+        <header>
+          <h2>Draw. Edit. Undo.</h2>
+          <p>
+            Select the seeded rectangle or line. Drag its handles or move the
+            whole object. Use the dropdown to create another drawing.
+          </p>
+        </header>
+        <div class="example-controls">
+          <select id="example-tool" aria-label="Example drawing tool">
+            <option value="pan">Cursor / select</option>
+            <option value="trend">Trend line</option>
+            <option value="fibonacci">Fibonacci</option>
+            <option value="rectangle">Rectangle</option>
+            <option value="measure">Measurement</option>
+            <option value="ellipse">Ellipse</option></select
+          ><button id="example-undo">Undo</button
+          ><button id="example-redo">Redo</button
+          ><button id="example-lock">Lock selected</button>
+        </div>
+        <div id="drawing-example" class="example-chart"></div>
+        <div id="drawing-status" class="example-readout">
+          Two editable objects. Click one to select.
+        </div>
+        <details>
+          <summary>View initialization code</summary>
+          <pre id="drawing-code"></pre>
+        </details>
+      </article>
+      <article class="example">
+        <header>
+          <h2>Trade-level volume at price.</h2>
+          <p>
+            Visible-range profile from explicit synthetic trade prices and
+            sizes. Buy, sell and unknown volumes are counted separately.
+          </p>
+        </header>
+        <div class="example-controls">
+          <button id="example-profile">Toggle profile</button
+          ><button id="example-flow-fit">Fit history</button>
+        </div>
+        <div id="flow-example" class="example-chart"></div>
+        <div id="flow-status" class="example-readout"></div>
+        <details>
+          <summary>View initialization code</summary>
+          <pre id="flow-code"></pre>
+        </details>
+      </article>
+      <article class="example">
+        <header>
+          <h2>The options payoff canvas.</h2>
+          <p>
+            Compare a long straddle and strangle at expiration. Edit actual legs
+            in the workspace’s Options panel.
+          </p>
+        </header>
+        <div class="example-controls">
+          <button id="example-straddle" class="selected">Long straddle</button
+          ><button id="example-strangle">Long strangle</button>
+        </div>
+        <div id="payoff-example"></div>
+        <div id="payoff-status" class="example-readout"></div>
+        <details>
+          <summary>View initialization code</summary>
+          <pre id="payoff-code"></pre>
+        </details>
+      </article>
+      <article class="example">
+        <header>
+          <h2>100,000 bars. Pixel-aware detail.</h2>
+          <p>
+            Load a bounded synthetic history. Zoom in to individual candles.
+            Dense views keep OHLC envelopes while the source data stays intact.
+          </p>
+        </header>
+        <div class="example-controls">
+          <button id="example-load">Load 100,000 bars</button
+          ><button id="example-reset">Recent candles</button
+          ><span id="perf-status">Load on demand</span>
+        </div>
+        <div id="performance-example" class="example-chart"></div>
+        <div id="performance-status" class="example-readout">
+          No benchmark has run. Measurements describe this browser, not
+          comparative performance.
+        </div>
+        <details>
+          <summary>View initialization code</summary>
+          <pre id="performance-code"></pre>
+        </details>
+      </article>
+    </main>
+    <div class="examples-note">
+      The code panels show the actual initialization functions. They use
+      <code>createChart</code>, <code>analyzePayoff</code> and other exports
+      from the SDK, plus the documented synthetic fixture helpers in
+      <a
+        href="https://github.com/malkarisreenivasulu/malkari-charts/blob/main/demo/data.js"
+        >demo/data.js</a
+      >. No code is evaluated from user text. See
+      <a href="./guide.html">the integration guide</a> and
+      <a href="./docs/ADVANCED.md">the advanced-data contracts</a>.
+    </div>
+    <footer>
+      <a href="./">Return to workspace</a
+      ><span>MIT · Developer preview · Synthetic data</span
+      ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
+        >Source</a
+      >
+    </footer>
+    <script src="./lib/malkari-charts.browser.js?v=0.2.0"></script>
+    <script type="module" src="./examples.js?v=0.2.0"></script>
+  </body>
+</html>

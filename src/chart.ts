@@ -1,3 +1,20 @@
+import { CandleRanges, PlotRanges } from "./ranges.js";
+import {
+  analyzeFlow,
+  validateTrades,
+  validateFlowOptions,
+  type Trade,
+  type FlowOptions,
+  type FlowSnapshot,
+} from "./flow.js";
+import { TrendLensCache } from "./analysis.js";
+import {
+  drawingTools,
+  drawingAnchorCount,
+  DrawingHistory,
+  distanceToSegment,
+} from "./drawings.js";
+import { candleBuckets, plotIndices } from "./lod.js";
 import type {
   Candle,
   Point,
@@ -25,7 +42,7 @@ import {
   renko,
   toCSV,
 } from "./data.js";
-import { calculateStudy } from "./indicators.js";
+import { StudyCache } from "./streaming.js";
 const themes: Record<"dark" | "light", Theme> = {
   dark: {
     background: "#10151f",
@@ -72,6 +89,9 @@ function options(input: ChartOptions): ChartOptions {
     "scale",
     "renkoSize",
     "fontSize",
+    "barSpacing",
+    "pixelRatio",
+    "priceOnlyAutoScale",
     "onError",
   ] as const)
     if (input[key] !== undefined) (allowed as any)[key] = input[key];
@@ -92,7 +112,9 @@ function options(input: ChartOptions): ChartOptions {
     maxBars: 20000,
     showVolume: true,
     scale: "linear",
-    fontSize: 11,
+    fontSize: 12,
+    barSpacing: 8,
+    priceOnlyAutoScale: false,
     ...allowed,
   };
   if (
@@ -129,6 +151,17 @@ function options(input: ChartOptions): ChartOptions {
     throw new TypeError("onError must be a function.");
   if (typeof o.showVolume !== "boolean" || typeof o.timezone !== "string")
     throw new TypeError("Invalid volume visibility or timezone.");
+  if (
+    !Number.isFinite(o.barSpacing) ||
+    o.barSpacing! < 2 ||
+    o.barSpacing! > 40 ||
+    (o.pixelRatio !== undefined &&
+      (!Number.isFinite(o.pixelRatio) ||
+        o.pixelRatio < 0.5 ||
+        o.pixelRatio > 3)) ||
+    typeof o.priceOnlyAutoScale !== "boolean"
+  )
+    throw new RangeError("Invalid density, pixel ratio or autoscale setting.");
   new Intl.DateTimeFormat("en-GB", { timeZone: o.timezone });
   return o;
 }
@@ -141,6 +174,11 @@ export class FinancialChart {
   private ink: CanvasRenderingContext2D;
   private opts: ChartOptions;
   private source: Candle[] = [];
+  private trades: Trade[] = [];
+  private flowOptions: FlowOptions | null = null;
+  private flowRevision = 0;
+  private flowCache: { key: string; value: FlowSnapshot } | null = null;
+  private profileVisible = false;
   private studies: Study[] = [];
   private drawings: Drawing[] = [];
   private alerts: PriceAlert[] = [];
@@ -154,7 +192,25 @@ export class FinancialChart {
   private height = 1;
   private panes: Pane[] = [];
   private view: Candle[] = [];
+  private closeValues: number[] = [];
+  private closeFirst: Candle | undefined;
+  private closeLast: Candle | undefined;
+  private candleRanges = new CandleRanges();
+  private plotRanges = new PlotRanges();
+  private plotBounds = new Map<
+    StudyResult["plots"][number],
+    import("./ranges.js").RangeIndex
+  >();
+  private autoDensity = true;
   private results: StudyResult[] = [];
+  private studyCache = new StudyCache();
+  private lensCache = new TrendLensCache();
+  private performanceStats = {
+    lastRenderMs: 0,
+    frames: 0,
+    visibleBars: 0,
+    retainedBars: 0,
+  };
   private dirty = true;
   private start = 0;
   private count = 140;
@@ -162,12 +218,24 @@ export class FinancialChart {
   private hoverY: number | null = null;
   private drag: { x: number; start: number } | null = null;
   private tool: DrawingType | "pan" = "pan";
+  private drawingHistory = new DrawingHistory();
+  private selected: string | null = null;
+  private magnet = false;
+  private drawingStyle: Partial<Drawing> = {};
+  private drawDrag: {
+    id: string;
+    point: number | null;
+    at: { x: number; y: number };
+    before: Drawing[];
+    original: Drawing;
+  } | null = null;
   private anchor: { time: number; price: number } | null = null;
   private replay: number | null = null;
   private confirmedTime: number | null = null;
   private confirmedClose: number | null = null;
   private pointers = new Map<number, { x: number; y: number }>();
-  private pinch: { distance: number; count: number } | null = null;
+  private pinch: { distance: number; count: number; index: number } | null =
+    null;
   constructor(container: HTMLElement | string, input: ChartOptions = {}) {
     const host =
       typeof container === "string"
@@ -239,7 +307,15 @@ export class FinancialChart {
     const rect = this.canvas.parentElement!.getBoundingClientRect();
     this.width = Math.max(1, rect.width);
     this.height = Math.max(160, rect.height);
-    const ratio = Math.min(3, window.devicePixelRatio || 1);
+    const ratio =
+      this.opts.pixelRatio ?? Math.min(2, window.devicePixelRatio || 1);
+    if (this.autoDensity) {
+      this.count = this.defaultCount(this.view.length || this.source.length);
+      this.start = Math.max(
+        0,
+        (this.view.length || this.source.length) - this.count,
+      );
+    }
     for (const c of [this.canvas, this.overlay]) {
       c.width = Math.round(this.width * ratio);
       c.height = Math.round(this.height * ratio);
@@ -282,7 +358,8 @@ export class FinancialChart {
     this.replay = null;
     this.confirmedTime = bars.at(-1)?.time ?? null;
     this.confirmedClose = bars.at(-1)?.close ?? null;
-    this.count = Math.min(140, Math.max(12, bars.length));
+    this.autoDensity = true;
+    this.count = this.defaultCount(bars.length);
     this.start = Math.max(0, bars.length - this.count);
     this.changed("set");
     if (wasReplaying) this.emitReplay();
@@ -341,7 +418,10 @@ export class FinancialChart {
     this.alive();
     const next = options({ ...this.opts, ...input });
     const previousType = this.opts.type;
+    const densityChanged = next.barSpacing !== this.opts.barSpacing,
+      ratioChanged = next.pixelRatio !== this.opts.pixelRatio;
     this.opts = next;
+    this.dirty = true;
     if (this.source.length > next.maxBars!) {
       const removed = this.source.length - next.maxBars!;
       this.source = this.source.slice(removed);
@@ -350,6 +430,8 @@ export class FinancialChart {
       this.start = Math.max(0, this.start - removed);
     }
     if (next.type !== previousType) this.fitContent();
+    if (densityChanged && this.autoDensity) this.resetView();
+    if (ratioChanged) this.resize();
     this.dirty = true;
     this.schedule();
   }
@@ -370,6 +452,15 @@ export class FinancialChart {
     this.schedule();
     return s.id!;
   }
+  updateStudy(id: string, patch: Partial<Omit<Study, "id">>): void {
+    this.alive();
+    const index = this.studies.findIndex((s) => s.id === id);
+    if (index < 0) throw new Error("Study not found.");
+    const next = validateStudy({ ...this.studies[index], ...patch, id });
+    this.studies[index] = next;
+    this.dirty = true;
+    this.schedule();
+  }
   removeStudy(id: string): void {
     this.alive();
     this.studies = this.studies.filter((x) => x.id !== id);
@@ -386,19 +477,29 @@ export class FinancialChart {
       throw new Error("Duplicate drawing ID.");
     if (this.drawings.length >= 200)
       throw new RangeError("At most 200 drawings.");
+    this.drawingHistory.record(this.drawings);
     this.drawings.push(d);
     this.schedule();
     this.emit("drawing", this.getDrawings());
   }
   removeDrawing(id: string): void {
     this.alive();
+    if (this.drawings.some((d) => d.id === id))
+      this.drawingHistory.record(this.drawings);
     this.drawings = this.drawings.filter((d) => d.id !== id);
+    if (this.selected === id) this.selectDrawing(null);
     this.schedule();
     this.emit("drawing", this.getDrawings());
   }
-  clearDrawings(): void {
+  clearDrawings({
+    resetHistory = false,
+  }: { resetHistory?: boolean } = {}): void {
     this.alive();
+    if (this.drawings.length && !resetHistory)
+      this.drawingHistory.record(this.drawings);
+    if (resetHistory) this.drawingHistory.clear();
     this.drawings = [];
+    this.selectDrawing(null);
     this.anchor = null;
     this.schedule();
     this.emit("drawing", []);
@@ -411,20 +512,71 @@ export class FinancialChart {
   }
   setDrawingTool(tool: DrawingType | "pan"): void {
     this.alive();
-    if (
-      ![
-        "pan",
-        "horizontal",
-        "vertical",
-        "trend",
-        "rectangle",
-        "fibonacci",
-      ].includes(tool)
-    )
+    if (tool !== "pan" && !drawingTools.includes(tool))
       throw new TypeError("Invalid drawing tool.");
     this.tool = tool;
     this.anchor = null;
     this.overlay.style.cursor = tool === "pan" ? "crosshair" : "copy";
+  }
+  updateDrawing(id: string, patch: Partial<Omit<Drawing, "id">>): void {
+    this.alive();
+    const index = this.drawings.findIndex((d) => d.id === id);
+    if (index < 0) throw new Error("Drawing not found.");
+    const updated = validateDrawing({ ...this.drawings[index], ...patch, id });
+    this.drawingHistory.record(this.drawings);
+    this.drawings[index] = updated;
+    this.schedule();
+    this.emit("drawing", this.getDrawings());
+    if (this.selected === id) this.emit("selection", this.getSelectedDrawing());
+  }
+  selectDrawing(id: string | null): void {
+    this.alive();
+    if (id !== null && !this.drawings.some((d) => d.id === id))
+      throw new Error("Drawing not found.");
+    this.selected = id;
+    this.schedule();
+    this.emit("selection", this.getSelectedDrawing());
+  }
+  getSelectedDrawing(): Drawing | null {
+    return this.getDrawings().find((d) => d.id === this.selected) ?? null;
+  }
+  undoDrawing(): void {
+    this.alive();
+    this.drawings = this.drawingHistory.undo(this.drawings);
+    this.selectDrawing(null);
+    this.schedule();
+    this.emit("drawing", this.getDrawings());
+  }
+  redoDrawing(): void {
+    this.alive();
+    this.drawings = this.drawingHistory.redo(this.drawings);
+    this.selectDrawing(null);
+    this.schedule();
+    this.emit("drawing", this.getDrawings());
+  }
+  getDrawingHistory() {
+    return this.drawingHistory.status;
+  }
+  setMagnet(enabled: boolean): void {
+    this.alive();
+    this.magnet = enabled;
+  }
+  setDrawingStyle(
+    style: Pick<Drawing, "color" | "lineWidth" | "dash" | "label">,
+  ): void {
+    this.alive();
+    validateDrawing({
+      id: "style",
+      type: "horizontal",
+      points: [{ time: 0, price: 1 }],
+      ...style,
+    });
+    this.drawingStyle = {
+      color: style.color,
+      lineWidth: style.lineWidth,
+      dash: style.dash,
+      label: style.label,
+    };
   }
   addAlert(input: PriceAlert): void {
     this.alive();
@@ -473,13 +625,33 @@ export class FinancialChart {
                 Math.max(0.01, (bars.at(-1)?.close ?? 100) * 0.002),
             )
           : bars;
+    if (
+      this.closeFirst !== this.view[0] ||
+      this.closeValues.length > this.view.length
+    ) {
+      this.closeValues = this.view.map((b) => b.close);
+    } else if (
+      this.closeLast !== this.view.at(-1) ||
+      this.closeValues.length !== this.view.length
+    ) {
+      for (
+        let i = Math.max(0, this.closeValues.length - 1);
+        i < this.view.length;
+        i++
+      )
+        this.closeValues[i] = this.view[i].close;
+    }
+    this.closeFirst = this.view[0];
+    this.closeLast = this.view.at(-1);
+    this.candleRanges.sync(this.view);
     // Studies always use real source candles. Renko has a distinct, nonuniform index so studies are hidden there.
     this.results =
       this.opts.type === "renko"
         ? []
         : this.studies
             .filter((s) => s.visible !== false)
-            .map((s) => calculateStudy(bars, s, this.opts.timezone));
+            .map((s) => this.studyCache.sync(bars, s, this.opts.timezone));
+    this.studyCache.prune(this.studies.map((s) => s.id!));
     if (this.opts.type !== "renko" && this.comparisons.size) {
       const plots: StudyResult["plots"] = [];
       for (const [id, c] of this.comparisons) {
@@ -515,11 +687,16 @@ export class FinancialChart {
         levels: [0],
       });
     }
+    this.plotBounds.clear();
+    for (const result of this.results)
+      for (const plot of result.plots)
+        this.plotBounds.set(plot, this.plotRanges.get(plot.values));
     this.dirty = false;
   }
   fitContent(): void {
     this.alive();
     this.prepare();
+    this.autoDensity = false;
     this.count = Math.max(12, this.view.length);
     this.start = 0;
     this.schedule();
@@ -528,7 +705,8 @@ export class FinancialChart {
   resetView(): void {
     this.alive();
     this.prepare();
-    this.count = Math.min(140, Math.max(12, this.view.length));
+    this.autoDensity = true;
+    this.count = this.defaultCount(this.view.length);
     this.start = Math.max(0, this.view.length - this.count);
     this.schedule();
     this.rangeChanged();
@@ -555,6 +733,7 @@ export class FinancialChart {
     const from = this.view.findIndex((b) => b.time >= range.from),
       to = this.view.findIndex((b) => b.time > range.to);
     if (from < 0) return;
+    this.autoDensity = false;
     this.start = from;
     this.count = Math.max(2, (to < 0 ? this.view.length : to) - from);
     this.schedule();
@@ -565,7 +744,7 @@ export class FinancialChart {
   }
   private clampView() {
     this.count = Math.max(
-      8,
+      this.opts.type === "footprint" ? 2 : 8,
       Math.min(Math.max(12, this.view.length), this.count),
     );
     this.start = Math.max(
@@ -573,7 +752,19 @@ export class FinancialChart {
       Math.min(Math.max(0, this.view.length - this.count), this.start),
     );
   }
+  private defaultCount(length: number) {
+    if (this.opts.type === "footprint")
+      return Math.min(
+        Math.max(2, length),
+        Math.max(2, Math.floor(this.plotWidth / 110)),
+      );
+    return Math.min(
+      Math.max(12, length),
+      Math.max(12, Math.floor(this.plotWidth / this.opts.barSpacing!)),
+    );
+  }
   private zoom(factor: number, x = this.plotWidth / 2) {
+    this.autoDensity = false;
     const index = this.start + (x / this.plotWidth) * this.count;
     this.count *= factor;
     this.clampView();
@@ -656,6 +847,7 @@ export class FinancialChart {
     c.setLineDash([]);
   }
   private render() {
+    const started = performance.now();
     this.prepare();
     this.clampView();
     const c = this.ctx,
@@ -669,32 +861,51 @@ export class FinancialChart {
     const from = Math.max(0, Math.floor(this.start)),
       to = Math.min(this.view.length, Math.ceil(this.start + this.count) + 1),
       visible = this.view.slice(from, to),
+      buckets = candleBuckets(this.view, from, to, Math.ceil(w)),
       priceResults = this.results.filter((r) => r.pane === "price"),
       separate = this.results.filter((r) => r.pane === "separate");
     const volume = this.opts.showVolume && this.opts.type !== "renko",
       units = 5 + (volume ? 1 : 0) + separate.length * 1.5,
       unit = Math.max(1, h / units);
     let bottom = unit * 5;
-    const values = visible.flatMap((b) => [b.high, b.low]);
-    for (const s of priceResults)
-      for (const p of s.plots)
-        for (const v of p.values.slice(from, to))
-          if (v !== null) values.push(v);
+    const values: number[] = [];
+    const low = this.candleRanges.low.query(from, to),
+      high = this.candleRanges.high.query(from, to);
+    if (low) values.push(low[0]);
+    if (high) values.push(high[1]);
+    if (!this.opts.priceOnlyAutoScale)
+      for (const s of priceResults)
+        for (const plot of s.plots) {
+          const bounds = this.plotBounds.get(plot)?.query(from, to);
+          if (bounds) {
+            if (this.opts.scale === "log" && bounds[0] <= 0) {
+              for (let i = from; i < to; i++) {
+                const v = plot.values[i];
+                if (v !== null && v > 0) values.push(v);
+              }
+            } else values.push(...bounds);
+          }
+        }
     this.panes = [this.pane(20, bottom - 5, values, "price")];
     if (volume) {
-      const vs = visible.map((b) => b.volume ?? 0),
-        p = this.pane(bottom + 15, bottom + unit - 4, vs, "volume");
-      p.min = 0;
-      this.panes.push(p);
+      const bounds = this.candleRanges.volume.query(from, to),
+        pane = this.pane(
+          bottom + 15,
+          bottom + unit - 4,
+          bounds ? [0, bounds[1]] : [0, 1],
+          "volume",
+        );
+      pane.min = 0;
+      this.panes.push(pane);
       bottom += unit;
     }
-    for (const s of separate) {
-      const vals = s.plots.flatMap((p) =>
-        p.values.slice(from, to).filter((v): v is number => v !== null),
+    for (const study of separate) {
+      const values = study.plots.flatMap(
+        (plot) => this.plotBounds.get(plot)?.query(from, to) ?? [],
       );
-      vals.push(...(s.levels ?? []));
+      values.push(...(study.levels ?? []));
       this.panes.push(
-        this.pane(bottom + 19, bottom + unit * 1.5 - 5, vals, "study", s),
+        this.pane(bottom + 19, bottom + unit * 1.5 - 5, values, "study", study),
       );
       bottom += unit * 1.5;
     }
@@ -734,11 +945,12 @@ export class FinancialChart {
     c.beginPath();
     c.rect(0, p.top, w, p.bottom - p.top);
     c.clip();
-    if (["line", "area"].includes(this.opts.type!)) {
-      const points = visible.map((b, j) => ({
-        x: this.x(from + j),
-        y: this.y(b.close, p),
-      }));
+    if (this.opts.type === "footprint" && this.plotWidth / this.count >= 65)
+      this.drawFootprints(p, from, to);
+    else if (["line", "area"].includes(this.opts.type!)) {
+      const points = plotIndices(this.closeValues, from, to, Math.ceil(w)).map(
+        (i) => ({ x: this.x(i), y: this.y(this.view[i].close, p) }),
+      );
       if (points.length) {
         c.beginPath();
         points.forEach((q, i) => (i ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y)));
@@ -762,8 +974,8 @@ export class FinancialChart {
         c.stroke();
       }
     } else
-      visible.forEach((b, j) => {
-        const x = this.x(from + j),
+      buckets.forEach(({ bar: b, index }) => {
+        const x = this.x(index),
           color = b.close >= b.open ? t.up : t.down,
           body = Math.max(1, Math.min(20, (w / this.count) * 0.68)),
           a = this.y(b.open, p),
@@ -793,6 +1005,7 @@ export class FinancialChart {
         }
       });
     for (const r of priceResults) this.plot(r, p, from, to);
+    this.drawVolumeProfile(p);
     this.drawAnnotations(p);
     c.restore();
     for (const pane of this.panes.slice(1)) {
@@ -801,9 +1014,9 @@ export class FinancialChart {
       c.rect(0, pane.top, w, pane.bottom - pane.top);
       c.clip();
       if (pane.kind === "volume")
-        visible.forEach((b, j) => {
+        buckets.forEach(({ bar: b, index }) => {
           if (b.volume === undefined) return;
-          const x = this.x(from + j),
+          const x = this.x(index),
             y = this.y(b.volume, pane);
           c.fillStyle = b.close >= b.open ? t.up : t.down;
           c.globalAlpha = 0.53;
@@ -856,7 +1069,7 @@ export class FinancialChart {
         );
       }
       this.text(
-        `${this.opts.instrument ?? "Financial chart"}  ·  ${this.opts.type === "renko" ? "DERIVED RENKO · studies hidden" : this.opts.type === "heikin-ashi" ? "HEIKIN ASHI · studies on source OHLC" : "OHLC"}`,
+        `${this.opts.instrument ?? "Financial chart"}  ·  ${this.opts.type === "renko" ? "DERIVED RENKO · studies hidden" : this.opts.type === "heikin-ashi" ? "HEIKIN ASHI · studies on source OHLC" : this.opts.type === "footprint" ? "FOOTPRINT · SELL × BUY" : "OHLC"}`,
         10,
         14,
         t.text,
@@ -864,6 +1077,290 @@ export class FinancialChart {
     } else this.text("No data — connect a feed or setData()", 24, 55, t.text);
     this.text("MALKARI", w - 10, p.bottom - 10, t.border, "right");
     this.renderCrosshair();
+    this.performanceStats = {
+      lastRenderMs: performance.now() - started,
+      frames: this.performanceStats.frames + 1,
+      visibleBars: visible.length,
+      retainedBars: this.data().length,
+    };
+  }
+  setTradeData(trades: readonly Trade[], settings: FlowOptions): void {
+    this.alive();
+    const data = validateTrades(trades),
+      config = validateFlowOptions(settings);
+    const bins = new Set<number>();
+    for (const trade of data) {
+      const index = Math.floor(trade.price / config.binSize + 1e-9);
+      if (!Number.isSafeInteger(index))
+        throw new RangeError("Price bins exceed numeric precision.");
+      bins.add(index);
+      if (bins.size > 2000)
+        throw new RangeError(
+          "At most 2,000 occupied price bins; increase bin size.",
+        );
+    }
+    this.trades = data;
+    this.flowOptions = config;
+    this.flowRevision++;
+    this.flowCache = null;
+    this.schedule();
+  }
+  setVolumeProfileVisible(visible: boolean): void {
+    this.alive();
+    this.profileVisible = visible;
+    this.schedule();
+  }
+  getFlowSnapshot(): FlowSnapshot | null {
+    return structuredClone(this.flowSnapshot());
+  }
+  private flowSnapshot(): FlowSnapshot | null {
+    this.alive();
+    this.prepare();
+    const bars = this.data(),
+      range = this.getVisibleRange();
+    if (!this.flowOptions || !range || !bars.length) return null;
+    const from = range.from,
+      to = Math.min(range.to, bars.at(-1)!.time) + this.flowOptions.barSeconds,
+      key = JSON.stringify([from, to, this.flowRevision]);
+    if (!this.flowCache || this.flowCache.key !== key) {
+      const lower = (time: number) => {
+        let lo = 0,
+          hi = this.trades.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (this.trades[mid].time < time) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      };
+      this.flowCache = {
+        key,
+        value: analyzeFlow(
+          this.trades.slice(lower(from), lower(to)),
+          this.flowOptions,
+        ),
+      };
+    }
+    return this.flowCache.value;
+  }
+  clearTradeData(): void {
+    this.alive();
+    this.trades = [];
+    this.flowOptions = null;
+    this.flowCache = null;
+    this.flowRevision++;
+    this.schedule();
+  }
+  private drawFootprints(p: Pane, from: number, to: number) {
+    const flow = this.flowSnapshot();
+    if (!flow?.tradeCount) {
+      this.text(
+        "Footprint needs individual trades with aggressor side.",
+        12,
+        p.top + 25,
+        this.theme.muted,
+      );
+      return;
+    }
+    const map = new Map(flow.bars.map((b) => [b.time, b])),
+      c = this.ctx,
+      column = this.plotWidth / this.count;
+    c.save();
+    c.font = "10px ui-monospace, monospace";
+    for (let i = from; i < to; i++) {
+      const source = this.view[i],
+        bar = map.get(
+          Math.floor(source.time / this.flowOptions!.barSeconds) *
+            this.flowOptions!.barSeconds,
+        );
+      if (!bar) continue;
+      const x = this.x(i),
+        bodyX = x - column * 0.42;
+      this.line(
+        bodyX,
+        this.y(source.high, p),
+        bodyX,
+        this.y(source.low, p),
+        source.close >= source.open ? this.theme.up : this.theme.down,
+      );
+      const peak = Math.max(...bar.levels.map((l) => l.volume));
+      for (const level of bar.levels) {
+        const top = this.y(level.high, p),
+          bottom = this.y(level.low, p),
+          height = bottom - top,
+          mid = (top + bottom) / 2;
+        const positive = level.delta >= 0;
+        c.globalAlpha =
+          0.08 + (0.19 * Math.abs(level.delta)) / (level.buy + level.sell || 1);
+        c.fillStyle =
+          level.buy + level.sell === 0
+            ? this.theme.muted
+            : positive
+              ? this.theme.up
+              : this.theme.down;
+        c.fillRect(
+          x - column * 0.36,
+          top,
+          column * 0.74,
+          Math.max(1, height - 1),
+        );
+        c.globalAlpha = 1;
+        if (level.volume === peak) {
+          c.strokeStyle = "#cda868";
+          c.lineWidth = 0.7;
+          c.strokeRect(
+            x - column * 0.36,
+            top,
+            column * 0.74,
+            Math.max(1, height - 1),
+          );
+        }
+        if (height >= 11) {
+          this.text(
+            this.format(level.sell, "volume"),
+            x - 5,
+            mid + 3,
+            this.theme.down,
+            "right",
+          );
+          this.text(
+            this.format(level.buy, "volume"),
+            x + 5,
+            mid + 3,
+            this.theme.up,
+            "left",
+          );
+        }
+      }
+      this.text(
+        "Δ " + this.format(bar.delta, "volume"),
+        x,
+        p.bottom - 4,
+        bar.delta >= 0 ? this.theme.up : this.theme.down,
+        "center",
+      );
+    }
+    c.restore();
+  }
+  private drawVolumeProfile(p: Pane) {
+    if (
+      !this.profileVisible ||
+      this.opts.type === "renko" ||
+      this.opts.type === "heikin-ashi"
+    )
+      return;
+    const flow = this.flowSnapshot();
+    if (!flow?.profile.levels.length) return;
+    const c = this.ctx,
+      w = this.plotWidth,
+      maximum = Math.max(...flow.profile.levels.map((l) => l.volume));
+    c.save();
+    c.globalAlpha = 0.62;
+    for (const level of flow.profile.levels) {
+      const top = this.y(level.high, p),
+        bottom = this.y(level.low, p),
+        width = (level.volume / maximum) * Math.min(w * 0.23, 160),
+        sell = (level.sell / level.volume) * width,
+        buy = (level.buy / level.volume) * width;
+      if (bottom < p.top || top > p.bottom) continue;
+      c.fillStyle = this.theme.down;
+      c.fillRect(w - width, top, sell, Math.max(1, bottom - top - 1));
+      c.fillStyle = this.theme.up;
+      c.fillRect(w - width + sell, top, buy, Math.max(1, bottom - top - 1));
+      c.fillStyle = this.theme.muted;
+      c.fillRect(
+        w - width + sell + buy,
+        top,
+        Math.max(0, width - sell - buy),
+        Math.max(1, bottom - top - 1),
+      );
+    }
+    c.globalAlpha = 1;
+    for (const [label, value] of [
+      ["POC", flow.profile.poc],
+      ["VAH", flow.profile.valueAreaHigh],
+      ["VAL", flow.profile.valueAreaLow],
+    ] as const)
+      if (value !== null) {
+        const y = this.y(value, p);
+        this.line(
+          w - Math.min(w * 0.25, 170),
+          y,
+          w,
+          y,
+          label === "POC" ? "#e1b773" : this.theme.muted,
+          [4, 3],
+        );
+        this.text(
+          label,
+          w - 8,
+          y - 4,
+          label === "POC" ? "#e1b773" : this.theme.muted,
+          "right",
+        );
+      }
+    c.restore();
+  }
+  getTrendLens(time?: number | null) {
+    this.alive();
+    const bars = this.data();
+    let index = bars.length - 1;
+    if (time !== undefined && time !== null) {
+      if (!Number.isFinite(time)) throw new TypeError("Invalid lens time.");
+      let lo = 0,
+        hi = bars.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (bars[mid].time <= time) lo = mid + 1;
+        else hi = mid;
+      }
+      index = lo - 1;
+    }
+    return this.lensCache.at(bars, index, this.opts.timezone);
+  }
+  priceToCoordinate(price: number, paneIndex = 0): number | null {
+    this.alive();
+    if (!Number.isFinite(price)) throw new TypeError("Invalid price.");
+    if (!this.panes.length) this.render();
+    const p = this.panes[paneIndex];
+    return p && (!p.log || price > 0) ? this.y(price, p) : null;
+  }
+  coordinateToPrice(y: number, paneIndex = 0): number | null {
+    this.alive();
+    if (!Number.isFinite(y)) throw new TypeError("Invalid coordinate.");
+    if (!this.panes.length) this.render();
+    const p = this.panes[paneIndex];
+    return p ? this.priceAt(y, p) : null;
+  }
+  timeToCoordinate(time: number): number | null {
+    this.alive();
+    this.prepare();
+    if (!Number.isFinite(time)) throw new TypeError("Invalid time.");
+    return this.view.length ? this.x(this.indexAt(time)) : null;
+  }
+  coordinateToTime(x: number): number | null {
+    this.alive();
+    this.prepare();
+    if (!Number.isFinite(x)) throw new TypeError("Invalid coordinate.");
+    const i = Math.floor(this.start + (x / this.plotWidth) * this.count);
+    return this.view[i]?.time ?? null;
+  }
+  getPerformance() {
+    return { ...this.performanceStats };
+  }
+  getStudyValues() {
+    this.alive();
+    this.prepare();
+    return this.results.map((r) => ({
+      id: r.id,
+      type: r.type,
+      pane: r.pane,
+      plots: r.plots.map((p) => ({
+        name: p.name,
+        color: p.color,
+        value: p.values.at(-1) ?? null,
+      })),
+    }));
   }
   private format(value: number, kind: string) {
     if (kind !== "price" && Math.abs(value) >= 1e6)
@@ -879,7 +1376,12 @@ export class FinancialChart {
       c.lineWidth = 1.5;
       c.beginPath();
       let connected = false;
-      for (let i = from; i < to; i++) {
+      for (const i of plotIndices(
+        plot.values,
+        from,
+        to,
+        Math.ceil(this.plotWidth),
+      )) {
         const value = plot.values[i];
         if (value === null || value === undefined || (p.log && value <= 0)) {
           connected = false;
@@ -920,6 +1422,132 @@ export class FinancialChart {
       ? lo - 1
       : lo;
   }
+  private drawingGeometry(d: Drawing, p: Pane) {
+    const a = {
+        x: this.x(this.indexAt(d.points[0].time)),
+        y: this.y(d.points[0].price, p),
+      },
+      last = d.points[1] ?? d.points[0],
+      b = { x: this.x(this.indexAt(last.time)), y: this.y(last.price, p) };
+    let start = { ...a },
+      end = { ...b };
+    if (d.type === "horizontal") {
+      start = { x: 0, y: a.y };
+      end = { x: this.plotWidth, y: a.y };
+    }
+    if (d.type === "vertical") {
+      start = { x: a.x, y: p.top };
+      end = { x: a.x, y: p.bottom };
+    }
+    if (d.type === "ray" || d.type === "extended") {
+      const dx = b.x - a.x,
+        dy = b.y - a.y;
+      if (Math.abs(dx) < 0.01) {
+        start = d.type === "extended" ? { x: a.x, y: p.top } : a;
+        end = {
+          x: a.x,
+          y: d.type === "extended" || dy >= 0 ? p.bottom : p.top,
+        };
+      } else {
+        const left = d.type === "extended" ? 0 : a.x,
+          right =
+            d.type === "extended"
+              ? this.plotWidth
+              : dx > 0
+                ? this.plotWidth
+                : 0;
+        start = { x: left, y: a.y + ((left - a.x) * dy) / dx };
+        end = { x: right, y: a.y + ((right - a.x) * dy) / dx };
+      }
+    }
+    return { a, b, start, end };
+  }
+  private hitDrawing(
+    q: { x: number; y: number },
+    tolerance: number,
+  ): { id: string; point: number | null } | null {
+    const pane = this.panes[0];
+    if (!pane || q.x > this.plotWidth || q.y < pane.top || q.y > pane.bottom)
+      return null;
+    const selected = this.drawings.find(
+      (d) => d.id === this.selected && d.visible !== false,
+    );
+    if (selected)
+      for (let i = 0; i < selected.points.length; i++) {
+        const p = selected.points[i];
+        if (
+          Math.hypot(
+            q.x - this.x(this.indexAt(p.time)),
+            q.y - this.y(p.price, pane),
+          ) <=
+          tolerance + 3
+        )
+          return { id: selected.id, point: i };
+      }
+    for (const d of [...this.drawings].reverse()) {
+      if (d.visible === false) continue;
+      const { a, b, start, end } = this.drawingGeometry(d, pane);
+      let hit = false;
+      if (d.type === "rectangle" || d.type === "measure")
+        hit =
+          Math.min(
+            distanceToSegment(q.x, q.y, a, { x: b.x, y: a.y }),
+            distanceToSegment(q.x, q.y, { x: b.x, y: a.y }, b),
+            distanceToSegment(q.x, q.y, b, { x: a.x, y: b.y }),
+            distanceToSegment(q.x, q.y, { x: a.x, y: b.y }, a),
+          ) <= tolerance;
+      else if (d.type === "ellipse") {
+        const rx = Math.abs(b.x - a.x) / 2,
+          ry = Math.abs(b.y - a.y) / 2;
+        if (rx && ry)
+          hit =
+            Math.abs(
+              Math.hypot(
+                (q.x - (a.x + b.x) / 2) / rx,
+                (q.y - (a.y + b.y) / 2) / ry,
+              ) - 1,
+            ) *
+              Math.min(rx, ry) <=
+            tolerance;
+      } else if (d.type === "text")
+        hit =
+          q.x >= a.x - tolerance &&
+          q.x <= a.x + (d.label ?? "Note").length * 8 + tolerance &&
+          Math.abs(q.y - a.y) < 18;
+      else if (d.type === "fibonacci")
+        hit = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1].some(
+          (r) =>
+            distanceToSegment(
+              q.x,
+              q.y,
+              { x: a.x, y: a.y + (b.y - a.y) * r },
+              { x: b.x, y: a.y + (b.y - a.y) * r },
+            ) <= tolerance,
+        );
+      else hit = distanceToSegment(q.x, q.y, start, end) <= tolerance;
+      if (hit) return { id: d.id, point: null };
+    }
+    return null;
+  }
+  private drawingAnchor(q: { x: number; y: number }) {
+    const pane = this.panes[0],
+      index = Math.max(
+        0,
+        Math.min(
+          this.view.length - 1,
+          Math.floor(this.start + (q.x / this.plotWidth) * this.count),
+        ),
+      ),
+      bar = this.view[index];
+    if (!pane || !bar) return null;
+    const y = Math.max(pane.top, Math.min(pane.bottom, q.y));
+    let price = this.priceAt(y, pane);
+    if (this.magnet)
+      price = [bar.open, bar.high, bar.low, bar.close].sort(
+        (a, b) => Math.abs(this.y(a, pane) - y) - Math.abs(this.y(b, pane) - y),
+      )[0];
+    return { time: bar.time, price };
+  }
   private drawAnnotations(p: Pane) {
     const c = this.ctx,
       w = this.plotWidth;
@@ -935,44 +1563,141 @@ export class FinancialChart {
         );
       }
     }
-    for (const d of this.drawings) {
-      const a = d.points[0],
-        b = d.points[1] ?? a,
-        x = this.x(this.indexAt(a.time)),
-        y = this.y(a.price, p),
-        xx = this.x(this.indexAt(b.time)),
-        yy = this.y(b.price, p),
-        color = d.color ?? "#e9bd75";
-      if (d.type === "horizontal") this.line(0, y, w, y, color, [6, 3]);
-      else if (d.type === "vertical")
-        this.line(x, p.top, x, p.bottom, color, [6, 3]);
-      else if (d.type === "trend") this.line(x, y, xx, yy, color);
-      else if (d.type === "rectangle") {
-        c.fillStyle = color;
-        c.strokeStyle = color;
-        c.globalAlpha = 0.1;
-        c.fillRect(x, y, xx - x, yy - y);
-        c.globalAlpha = 1;
-        c.strokeRect(x, y, xx - x, yy - y);
-      } else
-        for (const ratio of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]) {
-          const v = y + (yy - y) * ratio;
-          this.line(Math.min(x, xx), v, Math.max(x, xx), v, color, [4, 3]);
-          this.text(
-            `${ratio}  ${(a.price + (b.price - a.price) * ratio).toFixed(this.opts.precision)}`,
-            Math.min(x, xx) + 4,
-            v - 4,
+    const all = [...this.drawings];
+    if (
+      this.anchor &&
+      this.hover !== null &&
+      this.hoverY !== null &&
+      this.view[this.hover]
+    )
+      all.push({
+        id: "__preview",
+        type: this.tool === "pan" ? "trend" : this.tool,
+        points: [
+          this.anchor,
+          {
+            time: this.view[this.hover].time,
+            price: Math.max(Number.MIN_VALUE, this.priceAt(this.hoverY, p)),
+          },
+        ],
+        color: this.drawingStyle.color ?? this.theme.accent,
+        dash: "dashed",
+      });
+    for (const d of all) {
+      if (d.visible === false) continue;
+      const { a, b, start, end } = this.drawingGeometry(d, p),
+        color = d.color ?? "#e9bd75",
+        dash = d.dash === "dotted" ? [2, 4] : d.dash === "dashed" ? [7, 4] : [];
+      c.save();
+      c.lineWidth = d.lineWidth ?? 1.5;
+      if (
+        [
+          "horizontal",
+          "vertical",
+          "trend",
+          "ray",
+          "extended",
+          "arrow",
+        ].includes(d.type)
+      ) {
+        this.line(start.x, start.y, end.x, end.y, color, dash);
+        if (d.type === "arrow") {
+          const angle = Math.atan2(end.y - start.y, end.x - start.x);
+          this.line(
+            end.x,
+            end.y,
+            end.x - 12 * Math.cos(angle - 0.45),
+            end.y - 12 * Math.sin(angle - 0.45),
+            color,
+          );
+          this.line(
+            end.x,
+            end.y,
+            end.x - 12 * Math.cos(angle + 0.45),
+            end.y - 12 * Math.sin(angle + 0.45),
             color,
           );
         }
-      if (d.label) this.text(d.label, x + 6, y - 6, color);
+      } else if (d.type === "rectangle" || d.type === "measure") {
+        c.fillStyle = color;
+        c.globalAlpha = 0.08;
+        c.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        c.globalAlpha = 1;
+        c.strokeStyle = color;
+        c.setLineDash(dash);
+        c.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        c.setLineDash([]);
+        if (d.type === "measure") {
+          const change = (d.points[1].price / d.points[0].price - 1) * 100,
+            bars = Math.abs(
+              this.indexAt(d.points[1].time) - this.indexAt(d.points[0].time),
+            );
+          this.text(
+            `${change >= 0 ? "+" : ""}${change.toFixed(2)}% · ${bars} bars`,
+            Math.min(a.x, b.x) + 6,
+            Math.min(a.y, b.y) + 18,
+            color,
+          );
+        }
+      } else if (d.type === "ellipse") {
+        c.strokeStyle = color;
+        c.setLineDash(dash);
+        c.beginPath();
+        c.ellipse(
+          (a.x + b.x) / 2,
+          (a.y + b.y) / 2,
+          Math.abs(b.x - a.x) / 2,
+          Math.abs(b.y - a.y) / 2,
+          0,
+          0,
+          Math.PI * 2,
+        );
+        c.stroke();
+      } else if (d.type === "fibonacci")
+        for (const ratio of [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1]) {
+          const y = a.y + (b.y - a.y) * ratio;
+          this.line(Math.min(a.x, b.x), y, Math.max(a.x, b.x), y, color, dash);
+          this.text(
+            `${ratio}  ${(d.points[0].price + (d.points[1].price - d.points[0].price) * ratio).toFixed(this.opts.precision)}`,
+            Math.min(a.x, b.x) + 4,
+            y - 4,
+            color,
+          );
+        }
+      if (d.type === "text") this.text(d.label ?? "Note", a.x + 4, a.y, color);
+      else if (d.label)
+        this.text(
+          d.label + (d.locked ? " [locked]" : ""),
+          a.x + 6,
+          a.y - 8,
+          color,
+        );
+      if (d.id === this.selected) {
+        for (const point of d.points) {
+          const x = this.x(this.indexAt(point.time)),
+            y = this.y(point.price, p);
+          c.fillStyle = d.locked ? this.theme.muted : this.theme.background;
+          c.strokeStyle = color;
+          c.lineWidth = 2;
+          c.setLineDash([]);
+          c.beginPath();
+          c.arc(x, y, 5, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+        }
+      }
+      c.restore();
     }
     if (this.anchor) {
-      const x = this.x(this.indexAt(this.anchor.time)),
-        y = this.y(this.anchor.price, p);
       c.fillStyle = this.theme.accent;
       c.beginPath();
-      c.arc(x, y, 4, 0, Math.PI * 2);
+      c.arc(
+        this.x(this.indexAt(this.anchor.time)),
+        this.y(this.anchor.price, p),
+        4,
+        0,
+        Math.PI * 2,
+      );
       c.fill();
     }
   }
@@ -1026,48 +1751,75 @@ export class FinancialChart {
       return { x: e.clientX - r.left, y: e.clientY - r.top };
     };
     bind("pointerdown", ((e: PointerEvent) => {
-      el.focus();
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      el.focus({ preventScroll: true });
       const q = point(e);
+      if (e.pointerType === "touch") {
+        const i = Math.floor(this.start + (q.x / this.plotWidth) * this.count);
+        this.hover = this.view[i] ? i : null;
+        this.hoverY = q.y;
+        this.renderCrosshair();
+        this.emit("crosshair", {
+          time: this.hover === null ? null : this.view[i].time,
+          candle: this.hover === null ? null : { ...this.view[i] },
+        });
+      }
       el.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId, q);
       if (this.pointers.size === 2) {
         const [a, b] = [...this.pointers.values()];
+        this.autoDensity = false;
         this.pinch = {
           distance: Math.hypot(a.x - b.x, a.y - b.y),
           count: this.count,
+          index: this.start + ((a.x + b.x) / 2 / this.plotWidth) * this.count,
         };
         this.drag = null;
+        if (this.drawDrag) {
+          this.drawings = this.drawDrag.before;
+          this.drawDrag = null;
+          this.schedule();
+        }
         return;
       }
-      if (this.tool === "pan") this.drag = { x: q.x, start: this.start };
-      else if (
+      if (this.tool === "pan") {
+        const hit = this.hitDrawing(q, e.pointerType === "touch" ? 14 : 8);
+        if (hit) {
+          this.selectDrawing(hit.id);
+          const original = this.getSelectedDrawing()!;
+          if (!original.locked)
+            this.drawDrag = {
+              ...hit,
+              at: q,
+              before: this.getDrawings(),
+              original,
+            };
+          return;
+        }
+        this.selectDrawing(null);
+        this.autoDensity = false;
+        this.drag = { x: q.x, start: this.start };
+      } else if (
         q.x <= this.plotWidth &&
         q.y >= this.panes[0]?.top &&
         q.y <= this.panes[0].bottom
       ) {
-        const b =
-          this.view[
-            Math.floor(this.start + (q.x / this.plotWidth) * this.count)
-          ];
-        if (!b) return;
-        const anchor = {
-          time: b.time,
-          price: this.priceAt(q.y, this.panes[0]),
-        };
-        if (
-          this.tool === "horizontal" ||
-          this.tool === "vertical" ||
-          this.anchor
-        ) {
+        const anchor = this.drawingAnchor(q);
+        if (!anchor) return;
+        if (drawingAnchorCount(this.tool) === 1 || this.anchor) {
           try {
+            const id = crypto.randomUUID();
             this.addDrawing({
-              id: crypto.randomUUID(),
+              ...this.drawingStyle,
+              id,
               type: this.tool,
               points: this.anchor ? [this.anchor, anchor] : [anchor],
             });
             this.anchor = null;
-          } catch (e) {
-            this.fail(e);
+            this.selectDrawing(id);
+            this.setDrawingTool("pan");
+          } catch (error) {
+            this.fail(error);
           }
         } else this.anchor = anchor;
         this.schedule();
@@ -1081,9 +1833,44 @@ export class FinancialChart {
           distance = Math.hypot(a.x - b.x, a.y - b.y);
         if (distance > 0) {
           this.count = (this.pinch.count * this.pinch.distance) / distance;
+          this.start =
+            this.pinch.index - ((a.x + b.x) / 2 / this.plotWidth) * this.count;
           this.clampView();
           this.schedule();
           this.rangeChanged();
+        }
+        return;
+      }
+      if (this.drawDrag) {
+        const edit = this.drawDrag,
+          pane = this.panes[0],
+          index = this.drawings.findIndex((d) => d.id === edit.id);
+        if (index < 0) return;
+        const anchor = this.drawingAnchor(q);
+        if (!anchor) return;
+        let points = edit.original.points.map((p) => ({ ...p }));
+        if (edit.point !== null) points[edit.point] = anchor;
+        else {
+          const shift = Math.round(
+              ((q.x - edit.at.x) / this.plotWidth) * this.count,
+            ),
+            startPrice = this.priceAt(edit.at.y, pane),
+            price = this.priceAt(q.y, pane);
+          points = points.map((p) => ({
+            time: this.view[
+              Math.max(
+                0,
+                Math.min(this.view.length - 1, this.indexAt(p.time) + shift),
+              )
+            ].time,
+            price: pane.log
+              ? (p.price * price) / startPrice
+              : p.price + price - startPrice,
+          }));
+        }
+        if (points.every((p) => p.price > 0 && Number.isFinite(p.price))) {
+          this.drawings[index] = { ...edit.original, points };
+          this.schedule();
         }
         return;
       }
@@ -1098,6 +1885,7 @@ export class FinancialChart {
       const i = Math.floor(this.start + (q.x / this.plotWidth) * this.count);
       this.hover = q.x <= this.plotWidth && this.view[i] ? i : null;
       this.hoverY = q.y;
+      if (this.anchor) this.schedule();
       this.renderCrosshair();
       this.emit("crosshair", {
         time: this.hover === null ? null : this.view[i].time,
@@ -1106,8 +1894,22 @@ export class FinancialChart {
     }) as EventListener);
     const end = ((e: PointerEvent) => {
       this.pointers.delete(e.pointerId);
-      this.drag = null;
+      this.drag =
+        this.pointers.size === 1
+          ? { x: [...this.pointers.values()][0].x, start: this.start }
+          : null;
       this.pinch = null;
+      if (this.drawDrag) {
+        if (e.type === "pointercancel") {
+          this.drawings = this.drawDrag.before;
+        } else {
+          this.drawingHistory.record(this.drawDrag.before);
+          this.emit("drawing", this.getDrawings());
+          this.emit("selection", this.getSelectedDrawing());
+        }
+        this.drawDrag = null;
+        this.schedule();
+      }
     }) as EventListener;
     bind("pointerup", end);
     bind("pointercancel", end);
@@ -1133,7 +1935,18 @@ export class FinancialChart {
     );
     bind("dblclick", () => this.resetView());
     bind("keydown", ((e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) this.redoDrawing();
+        else this.undoDrawing();
+      } else if (
+        (e.key === "Delete" || e.key === "Backspace") &&
+        this.selected
+      ) {
+        e.preventDefault();
+        if (!this.getSelectedDrawing()?.locked)
+          this.removeDrawing(this.selected);
+      } else if (e.key === "Escape") {
         this.anchor = null;
         this.setDrawingTool("pan");
         this.schedule();
@@ -1208,6 +2021,8 @@ export class FinancialChart {
     this.opts = next;
     this.studies = value.studies;
     this.drawings = value.drawings;
+    this.drawingHistory.clear();
+    this.selected = null;
     this.alerts = value.alerts;
     this.source = this.source.slice(-next.maxBars!);
     if (this.replay !== null)
@@ -1227,15 +2042,32 @@ export class FinancialChart {
   }
   destroy(): void {
     if (this.dead) return;
-    this.emit("destroy", undefined);
     this.dead = true;
+    this.emit("destroy", undefined);
     cancelAnimationFrame(this.frame);
     this.observer.disconnect();
     for (const fn of this.cleanup) fn();
     this.cleanup = [];
     this.listeners.clear();
     this.source = [];
+    this.view = [];
+    this.closeValues = [];
+    this.closeFirst = undefined;
+    this.closeLast = undefined;
+    this.results = [];
+    this.studies = [];
+    this.drawings = [];
+    this.alerts = [];
+    this.panes = [];
+    this.plotBounds.clear();
+    this.plotRanges = new PlotRanges();
+    this.candleRanges = new CandleRanges();
+    this.drawingHistory.clear();
+    this.trades = [];
+    this.flowCache = null;
     this.comparisons.clear();
+    this.studyCache.clear();
+    this.lensCache.clear();
   }
 }
 export const createChart = (

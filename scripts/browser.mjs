@@ -194,10 +194,7 @@ try {
   assert.equal(result.canvases, 0);
   // Real user controls and download output.
   await page.locator("#study-open").click();
-  await page
-    .locator("#study-choices button")
-    .filter({ hasText: /^ADX$/ })
-    .click();
+  await page.locator('[data-study="macd"]').click();
   await page.locator("#study-form button[type=submit]").click();
   assert.equal(await page.evaluate(() => demo.chart.getStudies().length), 6);
   await page.locator("#chart-type").selectOption("heikin-ashi");
@@ -246,27 +243,28 @@ try {
   await page.locator("#save-layout").click();
   await page.locator("#load-layout").click();
   await page.locator("#more").click();
+  await page.locator("#more").click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#snapshot").click();
   assert.equal(
     (await downloadPromise).suggestedFilename(),
     "malkari-chart.png",
   );
+  await page.locator("#more").click();
+  await page.locator('[data-panel="studies"]').click();
   await page.locator("#alert-price").fill("1234.56");
   await page.locator("#simulate").click();
   await page.waitForFunction(() => demo.chart.getData().length > 600);
   await page.locator("#simulate").click();
   assert.equal(await page.locator("#alert-price").inputValue(), "1234.56");
   await page.locator("#more").click();
-  await page
-    .locator("#csv-import")
-    .setInputFiles({
-      name: "test.csv",
-      mimeType: "text/csv",
-      buffer: Buffer.from(
-        "time,open,high,low,close,volume\n1700000000,10,12,9,11,100\n1700000300,11,13,10,12,150",
-      ),
-    });
+  await page.locator("#csv-import").setInputFiles({
+    name: "test.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "time,open,high,low,close,volume\n1700000000,10,12,9,11,100\n1700000300,11,13,10,12,150",
+    ),
+  });
   await page.waitForFunction(() => demo.chart.getData().length === 2);
   assert.match(await page.locator(".source-badge").textContent(), /LOCAL CSV/);
   assert.equal(await page.locator("#simulate").isDisabled(), true);
@@ -280,6 +278,7 @@ try {
     "AAPL",
   );
   await page.locator(".symbol").first().click();
+  await page.locator('[data-panel="lens"]').click();
   // Public screenshot fixtures are screenshots of the running UI, not mockups.
   if (!process.env.DEMO_URL) {
     await page.evaluate(() => {

@@ -1,0 +1,190 @@
+{
+  "version": "0.2.0",
+  "node": "v24.15.0",
+  "platform": "darwin",
+  "architecture": "arm64",
+  "cpu": "Apple M5",
+  "bars": 20000,
+  "studies": [
+    {
+      "type": "sma",
+      "ms": 1.669
+    },
+    {
+      "type": "ema",
+      "ms": 0.916
+    },
+    {
+      "type": "wma",
+      "ms": 5.772
+    },
+    {
+      "type": "hma",
+      "ms": 9.57
+    },
+    {
+      "type": "rma",
+      "ms": 0.522
+    },
+    {
+      "type": "dema",
+      "ms": 2.943
+    },
+    {
+      "type": "tema",
+      "ms": 2.058
+    },
+    {
+      "type": "trima",
+      "ms": 1.16
+    },
+    {
+      "type": "vwma",
+      "ms": 12.484
+    },
+    {
+      "type": "bollinger",
+      "ms": 4.661
+    },
+    {
+      "type": "keltner",
+      "ms": 2.868
+    },
+    {
+      "type": "envelopes",
+      "ms": 1.138
+    },
+    {
+      "type": "vwap",
+      "ms": 8.911
+    },
+    {
+      "type": "supertrend",
+      "ms": 1.791
+    },
+    {
+      "type": "ichimoku",
+      "ms": 19.3
+    },
+    {
+      "type": "psar",
+      "ms": 1.031
+    },
+    {
+      "type": "rsi",
+      "ms": 2.016
+    },
+    {
+      "type": "macd",
+      "ms": 1.583
+    },
+    {
+      "type": "adx",
+      "ms": 3.588
+    },
+    {
+      "type": "atr",
+      "ms": 0.72
+    },
+    {
+      "type": "stochastic",
+      "ms": 6.056
+    },
+    {
+      "type": "stochrsi",
+      "ms": 4.579
+    },
+    {
+      "type": "williamsr",
+      "ms": 7.168
+    },
+    {
+      "type": "mfi",
+      "ms": 4.402
+    },
+    {
+      "type": "cmf",
+      "ms": 9.913
+    },
+    {
+      "type": "obv",
+      "ms": 0.742
+    },
+    {
+      "type": "cci",
+      "ms": 3.372
+    },
+    {
+      "type": "roc",
+      "ms": 0.691
+    },
+    {
+      "type": "momentum",
+      "ms": 0.824
+    },
+    {
+      "type": "aroon",
+      "ms": 2.202
+    },
+    {
+      "type": "awesome",
+      "ms": 1.485
+    },
+    {
+      "type": "donchian",
+      "ms": 8.423
+    },
+    {
+      "type": "stddev",
+      "ms": 9.786
+    },
+    {
+      "type": "bbwidth",
+      "ms": 2.747
+    },
+    {
+      "type": "zscore",
+      "ms": 10.771
+    },
+    {
+      "type": "coppock",
+      "ms": 3.905
+    },
+    {
+      "type": "ultimate",
+      "ms": 22.697
+    },
+    {
+      "type": "trix",
+      "ms": 1.339
+    },
+    {
+      "type": "dpo",
+      "ms": 0.729
+    },
+    {
+      "type": "choppiness",
+      "ms": 9.996
+    }
+  ],
+  "incremental": {
+    "types": [
+      "ema",
+      "rsi",
+      "atr",
+      "adx",
+      "macd",
+      "supertrend",
+      "vwap",
+      "obv"
+    ],
+    "iterations": 200,
+    "referenceMs": 3197.770834,
+    "cachedMs": 4.460999999999785,
+    "speedup": 716.8282524098081
+  },
+  "notes": [
+    "Local synthetic Node study-computation measurements. Not browser FPS or competitor benchmarks.",
+    "Incremental workload replaces the forming tail. History eviction and unsupported studies use full recalculation."
+  ]
+}

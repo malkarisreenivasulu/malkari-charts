@@ -1,3 +1,5 @@
+import { drawingTools, drawingAnchorCount } from "./drawings.js";
+import { studyCatalog } from "./catalog.js";
 import type {
   Candle,
   Point,
@@ -84,25 +86,9 @@ export const chartTypes: readonly ChartType[] = [
   "area",
   "heikin-ashi",
   "renko",
+  "footprint",
 ];
-export const studyTypes = [
-  "sma",
-  "ema",
-  "wma",
-  "hma",
-  "bollinger",
-  "vwap",
-  "supertrend",
-  "rsi",
-  "macd",
-  "adx",
-  "atr",
-  "stochastic",
-  "obv",
-  "cci",
-  "roc",
-  "donchian",
-] as const;
+export const studyTypes = studyCatalog.map((s) => s.type);
 export function validateStudy(s: Study): Study {
   if (!s || !studyTypes.includes(s.type))
     throw new TypeError("Unknown study type.");
@@ -152,14 +138,12 @@ export function validateDrawing(d: Drawing): Drawing {
     typeof d.id !== "string" ||
     !d.id ||
     d.id.length > 100 ||
-    !["horizontal", "vertical", "trend", "rectangle", "fibonacci"].includes(
-      d.type,
-    )
+    !drawingTools.includes(d.type)
   )
     throw new TypeError("Invalid drawing.");
   if (d.color !== undefined && typeof d.color !== "string")
     throw new TypeError("Invalid drawing color.");
-  const expected = d.type === "horizontal" || d.type === "vertical" ? 1 : 2;
+  const expected = drawingAnchorCount(d.type);
   if (!Array.isArray(d.points) || d.points.length !== expected)
     throw new TypeError("Invalid drawing anchor count.");
   const points = d.points.map((p) => {
@@ -180,12 +164,29 @@ export function validateDrawing(d: Drawing): Drawing {
     (typeof d.label !== "string" || d.label.length > 100)
   )
     throw new TypeError("Drawing labels are limited to 100 characters.");
+  if (
+    (d.locked !== undefined && typeof d.locked !== "boolean") ||
+    (d.visible !== undefined && typeof d.visible !== "boolean")
+  )
+    throw new TypeError("Invalid drawing state.");
+  if (
+    d.lineWidth !== undefined &&
+    (!Number.isFinite(d.lineWidth) || d.lineWidth < 1 || d.lineWidth > 6)
+  )
+    throw new RangeError("Drawing width must be 1–6.");
+  if (d.dash !== undefined && !["solid", "dashed", "dotted"].includes(d.dash))
+    throw new TypeError("Invalid drawing dash.");
   return {
     id: d.id,
     type: d.type,
     points,
     ...(d.color === undefined ? {} : { color: d.color }),
     ...(d.label === undefined ? {} : { label: d.label }),
+    ...Object.fromEntries(
+      ["locked", "visible", "lineWidth", "dash"]
+        .filter((k) => (d as any)[k] !== undefined)
+        .map((k) => [k, (d as any)[k]]),
+    ),
   };
 }
 export function validateAlert(a: PriceAlert): PriceAlert {

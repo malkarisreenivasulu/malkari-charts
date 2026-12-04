@@ -2,87 +2,86 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
     <meta
       name="description"
-      content="Malkari Charts — an original open-source financial charting SDK. Explore 16 technical studies, seven views, drawings, replay and streaming adapters."
+      content="Malkari Charts: 40 indicators, editable drawings, trade-based volume profile and order flow, explainable trend context and options payoff tools."
     />
     <meta
       property="og:title"
-      content="Malkari Charts · The market is your canvas."
-    />
-    <meta
-      property="og:description"
-      content="Original open-source financial charts. 16 studies, seven views, drawings, replay and streaming adapters. MIT licensed."
+      content="Malkari Charts · Clarity at every scale."
     />
     <meta
       property="og:image"
       content="https://malkarisreenivasulu.github.io/malkari-charts/shots/workspace-dark.png"
     />
-    <title>Malkari Charts · The market is your canvas.</title>
-    <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="./style.css" />
+    <title>Malkari Charts · Clarity at every scale.</title>
+    <link rel="icon" href="./mark.svg" />
+    <link rel="stylesheet" href="./style.css?v=0.2.0" />
   </head>
   <body>
     <header class="top">
       <a class="brand" href="./"
-        ><img src="./mark.svg" alt="" width="30" height="30" />malkari<span
+        ><img src="./mark.svg" alt="" width="32" height="32" />malkari<span
           >charts</span
-        ><small>OPEN SOURCE</small></a
+        ><small>LABS / 0.2</small></a
       >
       <nav>
-        <a href="./guide.html">Documentation ↗</a
+        <a href="./" class="active">Workspace</a
+        ><a href="./examples.html">Examples</a
+        ><a href="./guide.html">Developers</a
         ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
-          >GitHub ↗</a
-        ><button id="theme" title="Switch color theme">◐ Theme</button>
+          >GitHub</a
+        ><button id="theme" title="Change theme">◐ <span>Theme</span></button>
       </nav>
     </header>
     <section class="intro">
       <div>
-        <div class="eyebrow">
-          <span></span> A NEW CANVAS FOR FINANCIAL SOFTWARE
-        </div>
-        <h1>See the structure.<br /><em>Build your edge.</em></h1>
-        <p>
-          An original, open-source charting engine for the tools you want to
-          build.<br />Price, momentum and context. One composable Canvas SDK.
-        </p>
+        <div class="eyebrow">OPEN SOURCE FINANCIAL CANVAS</div>
+        <h1>Clarity at <em>every scale.</em></h1>
       </div>
+      <p>
+        40 studies. Editable drawings. Trade-level flow.<br /><strong
+          >Your research, with the reasoning attached.</strong
+        >
+      </p>
       <div class="intro-meta">
-        <div>v0.1.0 <span>DEVELOPER PREVIEW</span></div>
-        <p>
-          Zero runtime dependencies. MIT licensed.<br />Your data. Your
-          interface. Your infrastructure.
-        </p>
-        <a href="./guide.html#start">Start building <b>↗</b></a>
+        <span>ORIGINAL TYPESCRIPT ENGINE</span>
+        <div>MIT licensed <b>·</b> Browser local <b>·</b> Touch ready</div>
       </div>
     </section>
     <main class="workspace">
       <div class="workspace-top">
-        <span class="window-dots">● ● ●</span
-        ><span>WORKSPACE <b>/</b> TREND EXPLORER</span>
+        <span class="workspace-name"
+          >◈ &nbsp; RESEARCH WORKSPACE <b>/</b> MALKARI LABS</span
+        >
         <div class="source-badge">
-          <i></i> SYNTHETIC DATA · NO MARKET CONNECTION
+          <i></i>SYNTHETIC DATA · NO MARKET CONNECTION
         </div>
+        <button id="fullscreen" aria-label="Toggle fullscreen">⛶</button>
       </div>
       <div class="terminal">
         <aside class="watchlist">
-          <div class="panel-title">WATCHLIST <span>06</span></div>
-          <div class="watch-head">INSTRUMENT <span>ILLUSTRATIVE</span></div>
+          <div class="panel-title">Markets <span>DEMO</span></div>
+          <div class="watch-head">Instrument <span>Price / change</span></div>
           <div id="symbols"></div>
-          <div class="context-card">
-            <span class="tiny">DESIGNED FOR DEVELOPERS</span>
-            <h3>From data<br />to a point of view.</h3>
+          <div class="watch-note">
+            <span>THE DIFFERENCE IS CONTEXT</span>
+            <h3>
+              Don't just stack<br />indicators.<br /><em>Understand them.</em>
+            </h3>
             <p>
-              Connect your own licensed feed using the SDK’s history and
-              subscription contract.
+              Inspect any historical bar with the Evidence Lens. See agreement
+              and contradictions without a black-box score.
             </p>
-            <a href="./guide.html#feeds">Explore adapters ↗</a>
-            <div class="mini-bars">
-              <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-            </div>
+            <button id="inspect-intro">Explore the lens</button>
           </div>
-          <div class="watch-foot">● LOCAL RENDERING <span>CANVAS 2D</span></div>
+          <div class="watch-foot">
+            Synthetic prices<br /><span>Not exchange quotes</span>
+          </div>
         </aside>
         <section class="chart-panel">
           <div class="instrument">
@@ -99,67 +98,126 @@
           <div class="toolbar">
             <div class="intervals" id="intervals">
               <button data-interval="60">1m</button
-              ><button class="selected" data-interval="300">5m</button
+              ><button data-interval="300" class="selected">5m</button
               ><button data-interval="900">15m</button
               ><button data-interval="3600">1h</button
               ><button data-interval="86400">1D</button>
             </div>
-            <span class="divider"></span
-            ><label class="sr" for="chart-type">Chart type</label
+            <label class="sr" for="chart-type">Chart type</label
             ><select id="chart-type">
               <option value="candlestick">Candles</option>
+              <option value="footprint">Footprint · trades</option>
               <option value="hollow">Hollow candles</option>
-              <option value="ohlc">OHLC bars</option>
+              <option value="ohlc">OHLC</option>
               <option value="line">Line</option>
               <option value="area">Area</option>
               <option value="heikin-ashi">Heikin Ashi</option>
-              <option value="renko">Renko (derived)</option></select
-            ><button id="study-open">
-              ƒx Studies <span id="study-count">5</span></button
-            ><button id="compare">＋ Compare</button
-            ><button id="linked">▦ Split</button><button id="scale">Log</button
-            ><button id="fit" title="Fit all bars">Fit</button
-            ><button id="snapshot">↓ PNG</button
-            ><button id="more" title="Data and layout options">•••</button>
+              <option value="renko">Renko</option></select
+            ><button id="study-open" class="indicator-trigger">
+              ƒx Indicators <span id="study-count">5</span
+              ><span class="chevron">⌄</span></button
+            ><label class="sr" for="preset">Study preset</label
+            ><select id="preset">
+              <option value="trend">Trend workspace</option>
+              <option value="momentum">Momentum</option>
+              <option value="volatility">Volatility</option>
+              <option value="clean">Clean chart</option></select
+            ><button id="compare" title="Add synthetic benchmark comparison">
+              Compare</button
+            ><button id="linked">Split</button
+            ><button id="more" aria-label="Data and layout menu">•••</button>
           </div>
           <div id="data-tools" class="data-tools" hidden>
-            <button id="csv-export">Export OHLCV</button
+            <button id="csv-export">Export CSV</button
             ><label class="button"
               >Import CSV<input
                 id="csv-import"
                 type="file"
                 accept=".csv,text/csv"
                 hidden /></label
+            ><button id="snapshot">Export PNG</button
             ><button id="save-layout">Save layout</button
             ><button id="load-layout">Restore layout</button
-            ><span>Local browser storage · no feed credentials</span>
+            ><span>Files stay in this browser</span>
+          </div>
+          <div class="chart-actions">
+            <label class="sr" for="drawing-tool-select">Drawing tools</label
+            ><select id="drawing-tool-select">
+              <option value="pan">Cursor / select</option>
+              <optgroup label="Lines">
+                <option value="trend">Trend line</option>
+                <option value="ray">Ray</option>
+                <option value="extended">Extended line</option>
+                <option value="horizontal">Horizontal line</option>
+                <option value="vertical">Vertical line</option>
+                <option value="arrow">Arrow</option>
+              </optgroup>
+              <optgroup label="Shapes and analysis">
+                <option value="rectangle">Rectangle</option>
+                <option value="ellipse">Ellipse</option>
+                <option value="fibonacci">Fibonacci retracement</option>
+                <option value="measure">Measure price / bars</option>
+                <option value="text">Text annotation</option>
+              </optgroup></select
+            ><button id="undo" title="Undo drawing (Ctrl/Cmd Z)">↶</button
+            ><button id="redo" title="Redo drawing (Ctrl/Cmd Shift Z)">↷</button
+            ><button id="magnet" title="Snap anchors to nearest OHLC price">
+              Magnet
+            </button>
+            <div class="spacer"></div>
+            <button id="profile-toggle" class="selected">Volume profile</button
+            ><button id="price-fit" class="selected">Price fit</button
+            ><button id="scale">Log</button><button id="fit">Fit</button>
+          </div>
+          <div id="drawing-selection" class="drawing-selection" hidden>
+            <span id="selection-name">Drawing</span
+            ><label title="Drawing color"
+              >Color<input
+                id="drawing-color"
+                type="color"
+                value="#e7bb78" /></label
+            ><label
+              >Width<select id="drawing-width">
+                <option>1</option>
+                <option>2</option>
+                <option>3</option>
+                <option>4</option>
+                <option>6</option>
+              </select></label
+            ><label
+              >Style<select id="drawing-dash">
+                <option value="solid">Solid</option>
+                <option value="dashed">Dashed</option>
+                <option value="dotted">Dotted</option>
+              </select></label
+            ><input
+              id="drawing-label"
+              aria-label="Drawing label"
+              maxlength="100"
+              placeholder="Add a label"
+            /><button id="drawing-lock">Lock</button
+            ><button id="drawing-delete">Delete</button>
           </div>
           <div class="ohlc">
-            <span id="ohlc">Move across the chart to inspect a bar</span
+            <span id="ohlc">Move over a candle to inspect OHLCV</span
             ><span id="chart-note">SOURCE OHLC · UTC</span>
           </div>
           <div class="plot-wrap">
             <div class="drawing-rail" id="drawing-tools">
-              <button data-tool="pan" class="selected" title="Pan / crosshair">
+              <button
+                data-tool="pan"
+                class="selected"
+                title="Cursor and select"
+              >
                 ⌖</button
-              ><button
-                data-tool="horizontal"
-                title="Horizontal line · one click"
-              >
-                ―</button
-              ><button data-tool="vertical" title="Vertical line · one click">
-                │</button
-              ><button data-tool="trend" title="Trend line · two clicks">
-                ╱</button
-              ><button data-tool="rectangle" title="Rectangle · two clicks">
-                □</button
-              ><button
-                data-tool="fibonacci"
-                title="Fibonacci retracement · two clicks"
-              >
+              ><button data-tool="trend" title="Trend line">╱</button
+              ><button data-tool="horizontal" title="Horizontal line">―</button
+              ><button data-tool="fibonacci" title="Fibonacci retracement">
                 ≋</button
-              ><span></span
-              ><button id="undo" title="Remove last drawing">↶</button
+              ><button data-tool="rectangle" title="Rectangle">□</button
+              ><button data-tool="measure" title="Price / time measurement">
+                ⌗</button
+              ><button data-tool="text" title="Text note">T</button><span></span
               ><button id="clear" title="Clear drawings">⌫</button>
             </div>
             <div class="canvases">
@@ -168,173 +226,349 @@
             </div>
           </div>
           <div class="replay">
-            <span class="replay-label">◷ BAR REPLAY</span
+            <span class="replay-label">◷ REPLAY</span
             ><button id="replay-start">Start replay</button
-            ><button id="replay-play" disabled title="Play / pause replay">
+            ><button id="replay-play" disabled aria-label="Play replay">
               ▶</button
-            ><button id="replay-step" disabled>Step →</button
+            ><button id="replay-step" disabled>Step</button
             ><button id="replay-stop" disabled>Exit</button
-            ><span id="replay-status"
-              >Reveal history. Study without future bars.</span
+            ><span id="replay-status">Study the past without the future.</span
             ><button id="simulate" class="simulation">▷ Simulate stream</button>
           </div>
           <div class="chart-foot">
             <span
-              ><i></i> <b id="bar-count">600</b> BARS <b>·</b> UTC <b>·</b>
+              ><b id="bar-count">600</b> bars <b>·</b> UTC <b>·</b>
               <span id="render-mode">CANDLESTICK</span></span
-            ><span>Scroll to zoom · Drag to pan · Double-click to reset</span
-            ><strong>MALKARI <em>CHARTS</em></strong>
+            ><span id="performance-readout"
+              >Canvas 2D · pixel-aware rendering</span
+            ><strong>MALKARI CHARTS</strong>
           </div>
         </section>
         <aside class="inspector">
-          <div class="panel-title">STUDY STACK <span>ƒx</span></div>
-          <div class="stack-intro">Context before conviction.</div>
-          <div id="study-stack"></div>
-          <button id="add-study" class="add-study">＋ Add indicator</button>
-          <div class="alert-section">
-            <div class="panel-title">PRICE ALERT <span>♧</span></div>
-            <p>Local crossing events on confirmed simulated bars. No orders.</p>
-            <label for="alert-price">Trigger price</label>
-            <div class="alert-controls">
-              <input
-                id="alert-price"
-                type="number"
-                step="0.01"
-                min="0.01"
-              /><select id="alert-direction" aria-label="Alert direction">
-                <option value="above">Above ↑</option>
-                <option value="below">Below ↓</option>
-              </select>
+          <div
+            class="inspector-tabs"
+            role="tablist"
+            aria-label="Research panels"
+          >
+            <button
+              data-panel="lens"
+              class="selected"
+              role="tab"
+              aria-selected="true"
+            >
+              Lens</button
+            ><button data-panel="flow" role="tab" aria-selected="false">
+              Flow</button
+            ><button data-panel="options" role="tab" aria-selected="false">
+              Options</button
+            ><button data-panel="studies" role="tab" aria-selected="false">
+              Studies</button
+            ><button data-panel="objects" role="tab" aria-selected="false">
+              Objects
+            </button>
+          </div>
+          <section id="lens-panel" class="research-panel">
+            <div class="panel-kicker">
+              EVIDENCE LENS <span>EXPLAINABLE BY DESIGN</span>
             </div>
-            <button id="alert-add">Create alert</button>
-            <div id="alert-list"></div>
-            <div id="alert-events" aria-live="polite"></div>
-          </div>
-          <div class="lab-note">
-            <span>ENGINE NOTE / 01</span>
-            <p>
-              Indicators describe historical price behavior. They do not
-              guarantee a trend or a return.
+            <div id="lens-summary"></div>
+            <label class="cursor-toggle"
+              ><input id="lens-cursor" type="checkbox" /> Follow crosshair
+              through history</label
+            >
+            <div id="lens-time">Latest revealed source bar</div>
+            <div id="lens-evidence"></div>
+            <div class="panel-subhead">Context across resolutions</div>
+            <div id="lens-resolutions"></div>
+            <p class="panel-disclaimer">
+              Agreement is not a probability of success. These indicators share
+              price inputs and can fail together.
             </p>
-          </div>
+            <button id="lens-export" class="wide">Export evidence JSON</button>
+          </section>
+          <section id="flow-panel" class="research-panel" hidden>
+            <div class="panel-kicker">TRADE-BASED ORDER FLOW</div>
+            <p class="section-note">
+              Synthetic individual trades. Buy/sell means aggressor side;
+              unknown trades stay unclassified.
+            </p>
+            <div class="flow-controls">
+              <label
+                >Price bin<input
+                  id="flow-bin"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value="2" /></label
+              ><label
+                >Value area<select id="flow-area">
+                  <option value="0.7">70%</option>
+                  <option value="0.68">68%</option>
+                  <option value="0.8">80%</option>
+                </select></label
+              ><button id="flow-apply">Apply</button>
+            </div>
+            <div id="flow-metrics" class="metric-grid"></div>
+            <div class="panel-subhead">Cumulative delta · visible range</div>
+            <svg
+              id="cvd-chart"
+              role="img"
+              aria-label="Cumulative classified trade delta"
+              viewBox="0 0 300 100"
+            ></svg>
+            <div class="panel-subhead">Bid × ask footprint</div>
+            <label class="sr" for="footprint-bar">Footprint bar</label
+            ><select id="footprint-bar"></select>
+            <div class="footprint-head">
+              <span>SELL</span><span>PRICE</span><span>BUY</span>
+            </div>
+            <div id="footprint-levels"></div>
+            <p class="panel-disclaimer">
+              Visible-range profile and delta. No historical aggressor side can
+              be recovered from OHLCV alone. No DOM / L2 feed is connected.
+            </p>
+          </section>
+          <section id="options-panel" class="research-panel" hidden>
+            <div class="panel-kicker">
+              OPTIONS LAB <span>EXPIRATION PAYOFF</span>
+            </div>
+            <label class="field-label" for="option-strategy"
+              >Strategy template</label
+            ><select id="option-strategy">
+              <option value="straddle">Long straddle</option>
+              <option value="strangle">Long strangle</option>
+              <option value="callspread">Bull call spread</option>
+              <option value="putspread">Bear put spread</option>
+              <option value="condor">Defined-risk iron condor</option>
+            </select>
+            <p class="section-note">
+              Illustrative premiums. All legs share one expiry. Units are
+              underlying quantity, not exchange lots.
+            </p>
+            <div id="option-legs"></div>
+            <button id="option-add" class="wide">Add leg</button
+            ><svg
+              id="payoff-chart"
+              viewBox="0 0 300 160"
+              role="img"
+              aria-label="Options expiration payoff curve"
+            ></svg>
+            <div id="option-metrics" class="metric-grid"></div>
+            <div id="option-risk" role="status"></div>
+            <button id="option-export" class="wide">Export payoff CSV</button>
+            <p class="panel-disclaimer">
+              Expiry intrinsic value only. Excludes fees, taxes, slippage,
+              margin, early exercise, IV and time value. No orders or broker
+              connections.
+            </p>
+          </section>
+          <section id="studies-panel" class="research-panel" hidden>
+            <div class="panel-kicker">STUDY STACK</div>
+            <p class="section-note">
+              Edit inputs, toggle visibility or remove a study. Values are
+              calculated on source OHLC.
+            </p>
+            <div id="study-stack"></div>
+            <button id="add-study" class="add-study">Add indicator</button>
+            <div class="alert-section">
+              <div class="panel-subhead">Local price alerts</div>
+              <p class="section-note">
+                Confirmed-close crossings only. No background delivery.
+              </p>
+              <div class="alert-controls">
+                <input
+                  id="alert-price"
+                  aria-label="Alert price"
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                /><select id="alert-direction" aria-label="Alert direction">
+                  <option value="above">Above</option>
+                  <option value="below">Below</option>
+                </select>
+              </div>
+              <button id="alert-add" class="wide">Create alert</button>
+              <div id="alert-list"></div>
+              <div id="alert-events" aria-live="polite"></div>
+            </div>
+          </section>
+          <section id="objects-panel" class="research-panel" hidden>
+            <div class="panel-kicker">DRAWING OBJECTS</div>
+            <p class="section-note">
+              Select an object or click it on the chart. Drag a handle to
+              resize; drag a line to move it. Lock objects to protect their
+              anchors.
+            </p>
+            <div id="object-list"></div>
+            <div class="shortcuts">
+              <span>Delete <b>Remove selected</b></span
+              ><span>Esc <b>Cancel placement</b></span
+              ><span>⌘/Ctrl Z <b>Undo</b></span
+              ><span>⇧ ⌘/Ctrl Z <b>Redo</b></span>
+            </div>
+          </section>
         </aside>
       </div>
     </main>
-    <section class="features">
-      <article>
-        <span>01 / ORIGINAL ENGINE</span>
-        <h3>A small core.<br />A wide canvas.</h3>
-        <p>
-          Seven chart views, high-DPI rendering, pan, zoom, crosshairs and
-          linear or log price scales.
-        </p>
-      </article>
-      <article>
-        <span>02 / TECHNICAL CONTEXT</span>
-        <h3>Build a study stack<br />that tells a story.</h3>
-        <p>
-          16 study types including ADX, RSI, Supertrend, VWAP and moving
-          averages. Explicit warm-up behavior.
-        </p>
-      </article>
-      <article>
-        <span>03 / YOUR DATA CONTRACT</span>
-        <h3>Bring the feed.<br />Keep the control.</h3>
-        <p>
-          History plus full-bar updates. Replay, linked charts, local alerts,
-          CSV and PNG exports.
-        </p>
-      </article>
-    </section>
-    <section class="developer">
+    <section class="product-story">
       <div>
-        <div class="eyebrow">LESS CEREMONY. MORE BUILDING.</div>
-        <h2>Your first chart.<br />In a few lines.</h2>
+        <span class="eyebrow">MORE THAN A CANDLESTICK</span>
+        <h2>The reasoning belongs<br />next to the chart.</h2>
         <p>
-          A framework-independent TypeScript API.<br />ES modules, CommonJS and
-          a browser bundle.
+          A research workspace with transparent evidence, real trade-level
+          analytics and an editable options payoff model. Original code, open
+          interfaces, no hidden trade execution.
         </p>
-        <a href="./guide.html#start">Read the integration guide ↗</a>
+        <a href="./examples.html">Explore runnable examples</a>
       </div>
-      <pre><span>import</span> { createChart } <span>from</span> 'malkari-charts';
-
-<span>const</span> chart = createChart('#chart', {
-  instrument: <i>'RELIANCE'</i>,
-  timezone: <i>'Asia/Kolkata'</i>,
-});
-
-chart.setData(yourOHLCV);
-chart.addStudy({ type: <i>'supertrend'</i> });
-chart.addStudy({ type: <i>'adx'</i>, period: <b>14</b> });
-
-<span>// Clean up when your view unmounts.</span>
-chart.destroy();</pre>
+      <div class="story-grid">
+        <article>
+          <span>CONTEXT</span>
+          <h3>Evidence you can inspect.</h3>
+          <p>
+            Follow a historical candle and see why the indicators agree—or
+            disagree.
+          </p>
+        </article>
+        <article>
+          <span>PRECISION</span>
+          <h3>Trade data stays trade data.</h3>
+          <p>
+            Price-level volume, classified delta and footprints without
+            inventing them from candle volume.
+          </p>
+        </article>
+        <article>
+          <span>CRAFT</span>
+          <h3>Tools that feel like tools.</h3>
+          <p>
+            Editable drawings, settings you can find, touch targets you can use.
+          </p>
+        </article>
+        <article>
+          <span>OPEN ENGINE</span>
+          <h3>Measure before claiming.</h3>
+          <p>
+            Incremental core studies, pixel-aware rendering, reproducible
+            benchmarks. No “fastest” claim.
+          </p>
+        </article>
+      </div>
     </section>
     <section class="gallery">
-      <div class="eyebrow">BUILT IN THE OPEN</div>
-      <h2>One engine. Different perspectives.</h2>
+      <div>
+        <span class="eyebrow">REAL WORKSPACE CAPTURES</span>
+        <h2>Build your perspective.</h2>
+      </div>
       <div>
         <a href="./shots/workspace-dark.png"
           ><img
             src="./shots/workspace-dark.png"
-            alt="Actual dark-theme Malkari Charts demo with candlesticks and technical studies"
+            alt="Dark research workspace"
             loading="lazy" /></a
         ><a href="./shots/workspace-light.png"
           ><img
             src="./shots/workspace-light.png"
-            alt="Actual light-theme Malkari Charts demo"
+            alt="Light research workspace"
             loading="lazy"
         /></a>
       </div>
     </section>
     <footer>
       <a class="brand" href="./">malkari<span>charts</span></a
-      ><span>© 2026 Sreenivasulu Malkari · MIT license · Developer preview</span
-      ><a href="https://github.com/malkarisreenivasulu/malkari-charts"
-        >Build with us ↗</a
-      >
+      ><span>© 2026 Sreenivasulu Malkari · MIT · Developer preview</span
+      ><a href="./guide.html">Integration guide</a>
     </footer>
     <dialog id="studies-dialog">
       <form id="study-form">
         <div class="dialog-head">
           <div>
-            <span class="eyebrow">TECHNICAL STUDIES</span>
-            <h2>Add a new perspective.</h2>
+            <span class="eyebrow">INDICATOR LIBRARY</span>
+            <h2>Find your next perspective.</h2>
           </div>
-          <button type="button" id="close-dialog" aria-label="Close studies">
+          <button
+            type="button"
+            id="close-dialog"
+            aria-label="Close indicator library"
+          >
             ✕
           </button>
         </div>
-        <div id="study-choices"></div>
-        <div class="study-params">
-          <label
-            >Period<input
-              id="study-period"
-              type="number"
-              min="2"
-              max="500"
-              value="20" /></label
-          ><label
-            >Multiplier<input
-              id="study-multiplier"
-              type="number"
-              min="0.1"
-              max="20"
-              step="0.1"
-              value="3" /></label
-          ><label
-            >Line color<input id="study-color" type="color" value="#86aaff"
-          /></label>
+        <div class="indicator-search">
+          <input
+            id="study-search"
+            type="search"
+            aria-label="Search indicators"
+            placeholder="Search 40 indicators… RSI, volume, trend"
+          /><select id="study-category" aria-label="Indicator category">
+            <option value="all">All indicators</option>
+            <option>Trend</option>
+            <option>Momentum</option>
+            <option>Volatility</option>
+            <option>Volume</option>
+            <option value="favorites">Favorites</option>
+          </select>
         </div>
-        <p id="study-description">
-          Select a study. Period applies to supported studies; multiplier
-          applies to Bollinger and Supertrend. MACD uses 12/26/9.
-        </p>
-        <button class="primary" type="submit">Add to chart ↗</button>
+        <div class="indicator-library">
+          <div id="study-choices"></div>
+          <div class="indicator-settings">
+            <span id="study-category-label" class="eyebrow">TREND</span>
+            <h3 id="study-title">Average Directional Index</h3>
+            <p id="study-description"></p>
+            <div class="study-params">
+              <label data-param="period"
+                >Period<input
+                  id="study-period"
+                  type="number"
+                  min="2"
+                  max="500"
+                  value="14" /></label
+              ><label data-param="fast"
+                >Fast period<input
+                  id="study-fast"
+                  type="number"
+                  min="2"
+                  max="500"
+                  value="12" /></label
+              ><label data-param="slow"
+                >Slow period<input
+                  id="study-slow"
+                  type="number"
+                  min="2"
+                  max="500"
+                  value="26" /></label
+              ><label data-param="signal"
+                >Signal / long period<input
+                  id="study-signal"
+                  type="number"
+                  min="2"
+                  max="500"
+                  value="9" /></label
+              ><label data-param="multiplier"
+                >Multiplier / percent<input
+                  id="study-multiplier"
+                  type="number"
+                  min="0.1"
+                  max="20"
+                  step="0.1"
+                  value="3" /></label
+              ><label
+                >Line color<input id="study-color" type="color" value="#86aaff"
+              /></label>
+            </div>
+            <p class="section-note">
+              Uses source OHLC. Warm-up values stay unknown until enough history
+              is available.
+            </p>
+            <button class="primary" id="study-submit" type="submit">
+              Add to chart
+            </button>
+          </div>
+        </div>
       </form>
     </dialog>
     <div id="toast" role="status"></div>
-    <script src="./lib/malkari-charts.browser.js"></script>
-    <script type="module" src="./app.js"></script>
+    <script src="./lib/malkari-charts.browser.js?v=0.2.0"></script>
+    <script type="module" src="./app.js?v=0.2.0"></script>
   </body>
 </html>

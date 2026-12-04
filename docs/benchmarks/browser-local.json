@@ -1,0 +1,38 @@
+{
+  "version": "0.2.0",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "viewport": {
+    "width": 1280,
+    "height": 800,
+    "pixelRatio": 1
+  },
+  "cold100k": {
+    "wallMs": 113.90000009536743,
+    "rendererMs": 11.299999952316284,
+    "retainedBars": 100000
+  },
+  "densePanRendererMs": {
+    "p50": 5.799999952316284,
+    "p95": 6.299999952316284,
+    "max": 9.400000095367432
+  },
+  "tailUpdateRendererMs": {
+    "p50": 2.299999952316284,
+    "p95": 2.8000001907348633,
+    "max": 2.8999998569488525
+  },
+  "tailUpdateWithTwoFrameWaitMs": {
+    "p50": 33.30000019073486,
+    "p95": 34.299999952316284,
+    "max": 34.40000009536743
+  },
+  "burst": {
+    "updates": 10000,
+    "renderedFrames": 1
+  },
+  "notes": [
+    "Renderer CPU timings include synchronous study preparation; exclude GPU presentation and network.",
+    "Wall samples deliberately wait two animation frames and include browser scheduling.",
+    "One local run with 5 studies and 100k source bars. No competitor or fastest-library claim."
+  ]
+}

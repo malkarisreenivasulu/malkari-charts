@@ -25,6 +25,7 @@ export async function connectFeed(
     removeDestroy = chart.on("destroy", disconnect);
     chart.setOptions({ instrument: request.symbol });
     chart.setData([]);
+    chart.clearTradeData();
     const bars = await feed.history({ ...request, signal: controller.signal });
     if (!active) return disconnect;
     chart.setData(bars);

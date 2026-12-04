@@ -23,7 +23,12 @@ jobs:
       - run: npm run scan
       - run: npm run test:package
   browser:
+    strategy:
+      matrix:
+        engine: [chromium, webkit]
     runs-on: ubuntu-24.04
+    env:
+      PLAYWRIGHT_BROWSER: ${{ matrix.engine }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: actions/setup-node@v4
@@ -32,5 +37,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run site
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - if: matrix.engine == 'chromium'
+        run: npm run test:browser
+      - run: npm run test:advanced
+      - run: npm run test:mobile

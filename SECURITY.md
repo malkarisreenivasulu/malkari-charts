@@ -9,3 +9,5 @@ External data can still consume resources. Apply payload limits before parsing, 
 For a security issue, use GitHub private vulnerability reporting if enabled. Do not post working credentials in a public issue. If exposure is suspected, revoke/rotate affected credentials with the provider; deleting a current file does not erase Git history.
 
 The local secret scan is a heuristic, not proof that every possible secret is absent. Review staged changes and release contents before publishing. Nothing in this project authorizes trade execution.
+
+The v0.2 demo also stores indicator favorites under `malkari-indicator-favorites` when you click a star. Trade inputs, option legs, evidence and benchmark fixtures are synthetic unless you explicitly supply your own data; they are not sent to a backend. Saved layouts do not include trade arrays, option legs or feed objects. Options risk outputs do not represent margin availability or execution permission.

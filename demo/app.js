@@ -1,25 +1,25 @@
-const { createChart, studyTypes, parseCSV, calculateStudy, linkCharts } =
-  window.MalkariCharts;
+import { generate, random, generateTrades } from "./data.js";
+export { generate };
+const {
+  createChart,
+  studyTypes,
+  studyCatalog,
+  parseCSV,
+  linkCharts,
+  analyzeTrend,
+  aggregateBars,
+  analyzePayoff,
+  drawingTools,
+} = window.MalkariCharts;
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
-const names = {
-  sma: "Simple MA",
-  ema: "Exponential MA",
-  wma: "Weighted MA",
-  hma: "Hull MA",
-  bollinger: "Bollinger Bands",
-  vwap: "Session VWAP",
-  supertrend: "Supertrend",
-  rsi: "Relative Strength",
-  macd: "MACD",
-  adx: "ADX / DI",
-  atr: "Average True Range",
-  stochastic: "Stochastic",
-  obv: "On Balance Volume",
-  cci: "Commodity Channel",
-  roc: "Rate of Change",
-  donchian: "Donchian Channel",
-};
+const names = Object.fromEntries(studyCatalog.map((s) => [s.type, s.name]));
+let tradeData = [],
+  flowVisible = true,
+  researchPanel = "lens",
+  cursorTime = null,
+  lastLens = null,
+  editingStudy = null;
 const instruments = [
   {
     symbol: "RELIANCE",
@@ -38,34 +38,6 @@ const instruments = [
     exchange: "CRYPTO",
   },
 ];
-let seed = 93741;
-const random = () => {
-  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-  return seed / 4294967296;
-};
-export function generate(base = 2940, step = 300, n = 600, offset = 0) {
-  seed = 93741 + offset;
-  let price = base * 0.956;
-  const start = Date.UTC(2026, 9, 12, 3, 45) / 1000;
-  return Array.from({ length: n }, (_, i) => {
-    const open = price;
-    const drift = Math.sin(i / 46) * 0.0006 + 0.00008 + (i > 420 ? 0.00045 : 0);
-    price = Math.max(
-      base * 0.1,
-      open * (1 + drift + (random() - 0.49) * 0.003),
-    );
-    const high = Math.max(open, price) * (1 + random() * 0.0014),
-      low = Math.min(open, price) * (1 - random() * 0.0014);
-    return {
-      time: start + i * step,
-      open,
-      high,
-      low,
-      close: price,
-      volume: Math.round(15000 + random() * 85000 + (i > 420 ? 18000 : 0)),
-    };
-  });
-}
 let instrument = instruments[0],
   interval = 300,
   bars = generate(),
@@ -81,6 +53,8 @@ const chart = createChart("#chart", {
   instrument: instrument.symbol,
   timezone: "UTC",
   maxBars: 20000,
+  priceOnlyAutoScale: true,
+  fontSize: 12,
   onError: (message) => toast(message),
 });
 chart.addStudy({ id: "ema20", type: "ema", period: 20, color: "#82abff" });
@@ -93,7 +67,7 @@ chart.addStudy({
 });
 chart.addStudy({ id: "vwap", type: "vwap", color: "#5bcdbf" });
 chart.addStudy({ id: "rsi", type: "rsi", period: 14, color: "#c39bef" });
-chart.addStudy({ id: "macd", type: "macd" });
+chart.addStudy({ id: "adx", type: "adx", period: 14 });
 let toastTimer;
 function toast(message) {
   $("#toast").textContent = message;
@@ -140,38 +114,62 @@ function quote(data) {
   $("#bar-count").textContent = data.length;
 }
 function stack() {
-  const data = chart.getData();
-  $("#study-count").textContent = chart.getStudies().length;
+  const configs = chart.getStudies(),
+    values = new Map(chart.getStudyValues().map((v) => [v.id, v]));
+  $("#study-count").textContent = configs.length;
   $("#study-stack").replaceChildren(
-    ...chart.getStudies().map((study) => {
-      const result = calculateStudy(data, study),
-        last = result.plots[0].values.at(-1),
+    ...configs.map((study) => {
+      const result = values.get(study.id),
+        last = result?.plots[0]?.value,
         card = document.createElement("div");
-      card.className = "study-card";
+      card.className =
+        "study-card" + (study.visible === false ? " is-hidden" : "");
       const title = document.createElement("span");
       title.className = "study-name";
       const dot = document.createElement("i");
-      dot.style.background = result.plots[0].color;
+      dot.style.background =
+        study.color ?? result?.plots[0]?.color ?? "#8aaeff";
       title.append(
         dot,
-        `${study.type.toUpperCase()}${study.period ? " " + study.period : ""}`,
+        study.type.toUpperCase() + (study.period ? " " + study.period : ""),
       );
       const detail = document.createElement("small");
       detail.textContent = names[study.type];
       const value = document.createElement("b");
       value.textContent =
         last === null || last === undefined
-          ? "Warming up"
+          ? "Not available"
           : last.toLocaleString("en-US", { maximumFractionDigits: 2 });
       detail.append(value);
-      const remove = document.createElement("button");
-      remove.textContent = "×";
-      remove.title = `Remove ${names[study.type]}`;
-      remove.onclick = () => {
-        chart.removeStudy(study.id);
-        stack();
-      };
-      card.append(title, detail, remove);
+      const actions = document.createElement("div");
+      actions.className = "study-actions";
+      for (const [text, label, action] of [
+        ["⚙", "Edit " + names[study.type], () => openStudy(study)],
+        [
+          "◉",
+          "Toggle " + names[study.type],
+          () => {
+            chart.updateStudy(study.id, { visible: study.visible === false });
+            stack();
+          },
+        ],
+        [
+          "×",
+          "Remove " + names[study.type],
+          () => {
+            chart.removeStudy(study.id);
+            stack();
+          },
+        ],
+      ]) {
+        const button = document.createElement("button");
+        button.textContent = text;
+        button.title = label;
+        button.setAttribute("aria-label", label);
+        button.onclick = action;
+        actions.append(button);
+      }
+      card.append(title, detail, actions);
       return card;
     }),
   );
@@ -212,13 +210,14 @@ function selectInstrument(item) {
   if (replaying) chart.stopReplay();
   instrument = item;
   bars = generate(item.base, interval, 600, instruments.indexOf(item) * 173);
-  chart.clearDrawings();
+  chart.clearDrawings({ resetHistory: true });
   for (const alert of chart.getAlerts()) chart.removeAlert(alert.id);
   chart.removeComparison("BENCHMARK");
   comparison = false;
   $("#compare").classList.remove("selected");
   chart.setOptions({ instrument: item.symbol, renkoSize: item.base * 0.002 });
   chart.setData(bars);
+  seedFlow();
   $("#instrument").replaceChildren(document.createTextNode(item.symbol + " "));
   const small = document.createElement("small");
   small.textContent = item.name;
@@ -235,16 +234,18 @@ chart.setData(bars);
 watches();
 quote(bars);
 $("#alert-price").value = (bars.at(-1).close * 1.002).toFixed(2);
-stack();
 chart.on("crosshair", ({ candle }) => {
-  const b = candle ?? chart.getData().at(-1);
+  const b = candle ?? bars.at(-1);
+  if ($("#lens-cursor").checked) {
+    cursorTime = candle?.time ?? null;
+    requestLens();
+  }
   if (b)
     $("#ohlc").textContent =
       `O ${b.open.toFixed(2)}   H ${b.high.toFixed(2)}   L ${b.low.toFixed(2)}   C ${b.close.toFixed(2)}   V ${b.volume?.toLocaleString() ?? "—"}`;
 });
 chart.on("data", () => {
-  quote(chart.getData());
-  stack();
+  scheduleResearch();
 });
 chart.on("alert", (event) => {
   const row = document.createElement("div");
@@ -281,6 +282,9 @@ $("#chart-type").onchange = (e) => {
     renkoSize: instrument.base * 0.002,
   });
   chart.resetView();
+  const profileOn = flowVisible && e.target.value !== "footprint";
+  chart.setVolumeProfileVisible(profileOn);
+  $("#profile-toggle").classList.toggle("selected", profileOn);
   $("#render-mode").textContent = e.target.value.toUpperCase();
   $("#chart-note").textContent = ["heikin-ashi", "renko"].includes(
     e.target.value,
@@ -302,25 +306,33 @@ $("#intervals").onclick = (e) => {
   selectInstrument(instrument);
   toast("Generated a new synthetic series for this interval.");
 };
+function chooseTool(tool) {
+  chart.setDrawingTool(tool);
+  $("#drawing-tool-select").value = tool;
+  $$("[data-tool]").forEach((b) =>
+    b.classList.toggle("selected", b.dataset.tool === tool),
+  );
+  if (tool !== "pan")
+    toast(
+      ["horizontal", "vertical", "text"].includes(tool)
+        ? "Tap the price pane to place an anchor."
+        : "Place two anchors. Then drag the object or its handles to edit.",
+    );
+}
 $("#drawing-tools").onclick = (e) => {
   const button = e.target.closest("[data-tool]");
-  if (!button) return;
-  chart.setDrawingTool(button.dataset.tool);
-  $$("[data-tool]").forEach((b) =>
-    b.classList.toggle("selected", b === button),
-  );
-  if (button.dataset.tool !== "pan")
-    toast(
-      ["horizontal", "vertical"].includes(button.dataset.tool)
-        ? "Click the price pane to place the line."
-        : "Click two points in the price pane. Escape cancels.",
-    );
+  if (button) chooseTool(button.dataset.tool);
 };
-$("#undo").onclick = () => {
-  const last = chart.getDrawings().at(-1);
-  if (last) chart.removeDrawing(last.id);
-};
+$("#drawing-tool-select").onchange = (e) => chooseTool(e.target.value);
+$("#undo").onclick = () => chart.undoDrawing();
+$("#redo").onclick = () => chart.redoDrawing();
 $("#clear").onclick = () => chart.clearDrawings();
+$("#magnet").onclick = () => {
+  const on = !$("#magnet").classList.contains("selected");
+  $("#magnet").classList.toggle("selected", on);
+  chart.setMagnet(on);
+  toast(on ? "Anchors snap to the nearest OHLC price." : "Magnet disabled.");
+};
 $("#fit").onclick = () => chart.fitContent();
 $("#scale").onclick = () => {
   const log = chart.getOptions().scale !== "log";
@@ -344,8 +356,10 @@ $("#csv-import").onchange = async (e) => {
     stopSimulation();
     stopPlay();
     importedData = true;
+    tradeData = [];
+    chart.setTradeData([], { binSize: 1, barSeconds: interval });
     bars = imported;
-    chart.clearDrawings();
+    chart.clearDrawings({ resetHistory: true });
     for (const alert of chart.getAlerts()) chart.removeAlert(alert.id);
     chart.removeComparison("BENCHMARK");
     comparison = false;
@@ -392,6 +406,8 @@ $("#load-layout").onclick = () => {
     $("#render-mode").textContent = opts.type.toUpperCase();
     stack();
     renderAlerts();
+    selection(null);
+    $("#price-fit").classList.toggle("selected", opts.priceOnlyAutoScale);
     toast("Layout restored.");
   } catch (e) {
     toast(e.message);
@@ -474,6 +490,10 @@ $("#simulate").onclick = () => {
     };
     chart.update(bar, { confirmed: true });
     bars = chart.getData();
+    tradeData.push(...generateTrades([bar], interval));
+    if (tradeData.length > 100000)
+      tradeData.splice(0, tradeData.length - 100000);
+    chart.setTradeData(tradeData, flowSettings());
     if (second) second.update(bar, { confirmed: true });
   }, 950);
 };
@@ -511,52 +531,127 @@ $("#alert-add").onclick = () => {
     toast(e.message);
   }
 };
-let selectedStudy = "adx";
+let selectedStudy = "adx",
+  favorites = new Set();
+try {
+  favorites = new Set(
+    JSON.parse(localStorage.getItem("malkari-indicator-favorites") ?? "[]"),
+  );
+} catch {}
 function studyChoices() {
+  const search = $("#study-search").value.trim().toLowerCase(),
+    category = $("#study-category").value,
+    entries = studyCatalog.filter(
+      (item) =>
+        (category === "all" ||
+          (category === "favorites" && favorites.has(item.type)) ||
+          category === item.category) &&
+        [item.type, item.name, item.description, item.category]
+          .join(" ")
+          .toLowerCase()
+          .includes(search),
+    );
   $("#study-choices").replaceChildren(
-    ...studyTypes.map((type) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = type.toUpperCase();
-      b.title = names[type];
-      b.classList.toggle("selected", type === selectedStudy);
-      b.onclick = () => {
-        selectedStudy = type;
-        $("#study-period").value = ["adx", "rsi", "atr", "stochastic"].includes(
-          type,
-        )
-          ? 14
-          : type === "supertrend"
-            ? 10
-            : 20;
+    ...entries.map((item) => {
+      const row = document.createElement("div");
+      row.className = "indicator-row";
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.dataset.study = item.type;
+      choose.classList.toggle("selected", item.type === selectedStudy);
+      const code = document.createElement("span");
+      code.className = "code";
+      code.textContent = item.type.toUpperCase();
+      const name = document.createElement("span");
+      name.textContent = item.name;
+      const category = document.createElement("small");
+      category.textContent = item.category;
+      choose.append(code, name, category);
+      choose.onclick = () => {
+        selectedStudy = item.type;
+        editingStudy = null;
+        fillStudy(item);
         studyChoices();
       };
-      return b;
+      const star = document.createElement("button");
+      star.type = "button";
+      star.className =
+        "favorite" + (favorites.has(item.type) ? " selected" : "");
+      star.textContent = favorites.has(item.type) ? "★" : "☆";
+      star.setAttribute("aria-label", "Favorite " + item.name);
+      star.onclick = () => {
+        if (favorites.has(item.type)) favorites.delete(item.type);
+        else favorites.add(item.type);
+        try {
+          localStorage.setItem(
+            "malkari-indicator-favorites",
+            JSON.stringify([...favorites]),
+          );
+        } catch {}
+        studyChoices();
+      };
+      row.append(choose, star);
+      return row;
     }),
   );
+  if (!entries.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "No indicators match this search.";
+    $("#study-choices").append(empty);
+  }
 }
-studyChoices();
-const openStudies = () => $("#studies-dialog").showModal();
-$("#study-open").onclick = openStudies;
-$("#add-study").onclick = openStudies;
+function fillStudy(definition, study = {}) {
+  $("#study-title").textContent = definition.name;
+  $("#study-category-label").textContent = definition.category.toUpperCase();
+  $("#study-description").textContent = definition.description;
+  for (const key of ["period", "multiplier", "fast", "slow", "signal"]) {
+    const label = $(`[data-param="${key}"]`),
+      input = $("#study-" + key);
+    label.hidden = definition[key] === undefined;
+    input.disabled = label.hidden;
+    input.value = study[key] ?? definition[key] ?? 20;
+  }
+  $("#study-color").value = study.color ?? "#86aaff";
+  $("#study-submit").textContent = editingStudy
+    ? "Apply settings"
+    : "Add to chart";
+}
+function openStudy(study) {
+  editingStudy = study?.id ?? null;
+  selectedStudy = study?.type ?? selectedStudy;
+  $("#study-search").value = "";
+  $("#study-category").value = "all";
+  fillStudy(
+    studyCatalog.find((s) => s.type === selectedStudy),
+    study,
+  );
+  studyChoices();
+  $("#studies-dialog").showModal();
+  $("#study-search").focus();
+}
+$("#study-open").onclick = () => openStudy();
+$("#add-study").onclick = () => openStudy();
 $("#close-dialog").onclick = () => $("#studies-dialog").close();
+$("#study-search").oninput = studyChoices;
+$("#study-category").onchange = studyChoices;
 $("#study-form").onsubmit = (e) => {
   e.preventDefault();
   try {
-    const period = Number($("#study-period").value);
-    chart.addStudy({
-      type: selectedStudy,
-      ...(!["vwap", "obv", "macd"].includes(selectedStudy) ? { period } : {}),
-      ...(["supertrend", "bollinger"].includes(selectedStudy)
-        ? { multiplier: Number($("#study-multiplier").value) }
-        : {}),
-      color: $("#study-color").value,
-    });
+    const definition = studyCatalog.find((s) => s.type === selectedStudy),
+      study = { type: selectedStudy, color: $("#study-color").value };
+    for (const key of ["period", "multiplier", "fast", "slow", "signal"])
+      if (definition[key] !== undefined)
+        study[key] = Number($("#study-" + key).value);
+    if (editingStudy) chart.updateStudy(editingStudy, study);
+    else chart.addStudy(study);
     stack();
     $("#studies-dialog").close();
-    toast(`${names[selectedStudy]} added.`);
-  } catch (e) {
-    toast(e.message);
+    toast(
+      editingStudy ? "Study settings updated." : definition.name + " added.",
+    );
+  } catch (error) {
+    toast(error.message);
   }
 };
 window.addEventListener("pagehide", () => {
@@ -577,3 +672,664 @@ window.demo = {
     return replaying;
   },
 };
+function showPanel(panel) {
+  researchPanel = panel;
+  for (const button of $$("[data-panel]")) {
+    const selected = button.dataset.panel === panel;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-selected", selected);
+  }
+  for (const name of ["lens", "flow", "options", "studies", "objects"])
+    $("#" + name + "-panel").hidden = name !== panel;
+  if (panel === "flow") renderFlow();
+  if (panel === "lens") renderLens();
+  if (panel === "objects") renderObjects();
+}
+$$("[data-panel]").forEach(
+  (button) => (button.onclick = () => showPanel(button.dataset.panel)),
+);
+$("#inspect-intro").onclick = () => {
+  showPanel("lens");
+  $("#lens-cursor").checked = true;
+  toast(
+    "Move the crosshair. The lens explains the source history available at that candle.",
+  );
+};
+let researchTimer = null,
+  lensFrame = 0,
+  latestResolutionKey = "",
+  resolutionEvidence = [];
+function scheduleResearch() {
+  if (researchTimer) return;
+  researchTimer = setTimeout(() => {
+    researchTimer = null;
+    quote(chart.getData());
+    stack();
+    if (researchPanel === "lens") renderLens();
+    if (researchPanel === "flow") renderFlow();
+  }, 100);
+}
+function requestLens() {
+  if (lensFrame) return;
+  lensFrame = requestAnimationFrame(() => {
+    lensFrame = 0;
+    if (researchPanel === "lens") renderLens();
+  });
+}
+function renderLens() {
+  const lens = chart.getTrendLens(
+    $("#lens-cursor").checked ? cursorTime : null,
+  );
+  lastLens = lens;
+  const summary = $("#lens-summary");
+  summary.replaceChildren();
+  const heading = document.createElement("div");
+  heading.className = "lens-heading";
+  heading.textContent =
+    lens.regime === "warming-up"
+      ? "Waiting for enough history"
+      : lens.regime === "range"
+        ? "Below ADX trend-strength threshold"
+        : lens.regime === "mixed"
+          ? "Trend strength, conflicting evidence"
+          : "Trend-strength threshold met";
+  const bias = document.createElement("div");
+  bias.className =
+    "lens-bias " +
+    (lens.bias === "bullish" ? "up" : lens.bias === "bearish" ? "down" : "");
+  bias.textContent =
+    lens.bias === "balanced" ? "Balanced context" : lens.bias + " lean";
+  const counts = document.createElement("div");
+  counts.className = "lens-counts";
+  counts.textContent = `${lens.bullish} upward · ${lens.bearish} downward · ${lens.unknown} unknown`;
+  const meter = document.createElement("div");
+  meter.className = "lens-meter";
+  for (const evidence of lens.evidence.filter(
+    (e) => e.label !== "ADX strength",
+  )) {
+    const part = document.createElement("span");
+    part.className = evidence.stance;
+    meter.append(part);
+  }
+  summary.append(heading, bias, counts, meter);
+  $("#lens-time").textContent =
+    lens.time === null
+      ? "No source data"
+      : new Date(lens.time * 1000)
+          .toISOString()
+          .slice(0, 16)
+          .replace("T", " ") +
+        " UTC · " +
+        ($("#lens-cursor").checked && cursorTime !== null
+          ? "historical cursor"
+          : "latest revealed");
+  $("#lens-evidence").replaceChildren(
+    ...lens.evidence.map((e) => {
+      const row = document.createElement("div");
+      row.className = "evidence-row";
+      const head = document.createElement("div"),
+        name = document.createElement("span"),
+        value = document.createElement("b");
+      name.textContent = e.label;
+      value.textContent =
+        e.value === null
+          ? "—"
+          : e.value.toLocaleString("en-US", { maximumFractionDigits: 2 });
+      value.className =
+        e.stance === "bullish" ? "up" : e.stance === "bearish" ? "down" : "";
+      head.append(name, value);
+      const stance = document.createElement("span");
+      stance.className = "stance " + e.stance;
+      stance.textContent = e.stance;
+      const description = document.createElement("p");
+      description.textContent = e.explanation;
+      row.append(head, stance, description);
+      return row;
+    }),
+  );
+  const key = String(lens.time) + "/" + chart.getData().length;
+  if (key !== latestResolutionKey) {
+    latestResolutionKey = key;
+    const data = chart
+      .getData()
+      .filter((b) => lens.time !== null && b.time <= lens.time);
+    resolutionEvidence = [
+      { label: "Source interval", lens },
+      ...[5, 15].map((factor) => ({
+        label: factor + "× complete bar groups",
+        lens: analyzeTrend(aggregateBars(data, factor), "UTC"),
+      })),
+    ];
+  }
+  $("#lens-resolutions").replaceChildren(
+    ...resolutionEvidence.map((item) => {
+      const row = document.createElement("div");
+      row.className = "resolution";
+      const label = document.createElement("span"),
+        value = document.createElement("b");
+      label.textContent = item.label;
+      value.textContent =
+        item.lens.regime === "warming-up" ? "Warming up" : item.lens.bias;
+      value.className =
+        item.lens.bias === "bullish"
+          ? "up"
+          : item.lens.bias === "bearish"
+            ? "down"
+            : "";
+      row.append(label, value);
+      return row;
+    }),
+  );
+}
+$("#lens-cursor").onchange = () => {
+  cursorTime = null;
+  renderLens();
+};
+$("#lens-export").onclick = () =>
+  file(
+    "malkari-evidence.json",
+    JSON.stringify(lastLens ?? chart.getTrendLens(), null, 2),
+    "application/json",
+  );
+function renderObjects() {
+  const drawings = chart.getDrawings();
+  $("#object-list").replaceChildren(
+    ...drawings.map((d) => {
+      const row = document.createElement("div");
+      row.className = "object-row";
+      const select = document.createElement("button");
+      select.textContent = d.label || d.type[0].toUpperCase() + d.type.slice(1);
+      select.classList.toggle(
+        "selected",
+        chart.getSelectedDrawing()?.id === d.id,
+      );
+      const detail = document.createElement("small");
+      detail.textContent = d.type + (d.locked ? " · LOCKED" : " · editable");
+      select.append(detail);
+      select.onclick = () => chart.selectDrawing(d.id);
+      const visibility = document.createElement("button");
+      visibility.textContent = d.visible === false ? "○" : "◉";
+      visibility.setAttribute("aria-label", "Toggle drawing visibility");
+      visibility.onclick = () =>
+        chart.updateDrawing(d.id, { visible: d.visible === false });
+      row.append(select, visibility);
+      return row;
+    }),
+  );
+  if (!drawings.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent =
+      "Your chart, your annotations. Choose a tool from the dropdown to get started.";
+    $("#object-list").append(empty);
+  }
+  const history = chart.getDrawingHistory();
+  $("#undo").disabled = !history.canUndo;
+  $("#redo").disabled = !history.canRedo;
+}
+function selection(d) {
+  $("#drawing-selection").hidden = !d;
+  if (d) {
+    $("#selection-name").textContent = d.type.toUpperCase();
+    $("#drawing-color").value = /^#[a-f0-9]{6}$/i.test(d.color ?? "")
+      ? d.color
+      : "#e7bb78";
+    $("#drawing-width").value = String(d.lineWidth ?? 2);
+    $("#drawing-dash").value = d.dash ?? "solid";
+    $("#drawing-label").value = d.label ?? "";
+    $("#drawing-lock").textContent = d.locked ? "Unlock" : "Lock";
+    $("#drawing-lock").classList.toggle("selected", !!d.locked);
+    $("#drawing-delete").disabled = !!d.locked;
+    $("#drawing-tool-select").value = "pan";
+    $$("[data-tool]").forEach((b) =>
+      b.classList.toggle("selected", b.dataset.tool === "pan"),
+    );
+  }
+  renderObjects();
+}
+chart.on("selection", selection);
+chart.on("drawing", () => {
+  renderObjects();
+  const selected = chart.getSelectedDrawing();
+  if (!selected) $("#drawing-selection").hidden = true;
+});
+for (const [id, key, convert] of [
+  ["drawing-color", "color", String],
+  ["drawing-width", "lineWidth", Number],
+  ["drawing-dash", "dash", String],
+  ["drawing-label", "label", String],
+])
+  $("#" + id).onchange = (e) => {
+    const d = chart.getSelectedDrawing();
+    if (d) chart.updateDrawing(d.id, { [key]: convert(e.target.value) });
+  };
+$("#drawing-lock").onclick = () => {
+  const d = chart.getSelectedDrawing();
+  if (d) chart.updateDrawing(d.id, { locked: !d.locked });
+};
+$("#drawing-delete").onclick = () => {
+  const d = chart.getSelectedDrawing();
+  if (d && !d.locked) chart.removeDrawing(d.id);
+};
+$("#price-fit").onclick = () => {
+  const on = !chart.getOptions().priceOnlyAutoScale;
+  chart.setOptions({ priceOnlyAutoScale: on });
+  $("#price-fit").classList.toggle("selected", on);
+};
+$("#fullscreen").onclick = async () => {
+  const workspace = $(".workspace");
+  if (workspace.classList.contains("expanded")) {
+    workspace.classList.remove("expanded");
+    return;
+  }
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (workspace.requestFullscreen) await workspace.requestFullscreen();
+    else workspace.classList.add("expanded");
+  } catch {
+    workspace.classList.add("expanded");
+  }
+};
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") $(".workspace").classList.remove("expanded");
+});
+$("#preset").onchange = (e) => {
+  const presets = {
+    trend: [
+      { type: "ema", period: 20, color: "#8aaeff" },
+      { type: "supertrend", period: 10, multiplier: 3, color: "#c4a1f5" },
+      { type: "vwap", color: "#59d2ba" },
+      { type: "rsi", period: 14, color: "#c4a1f5" },
+      { type: "adx", period: 14 },
+    ],
+    momentum: [
+      { type: "ema", period: 20 },
+      { type: "rsi", period: 14 },
+      { type: "macd" },
+      { type: "stochastic", period: 14, signal: 3 },
+    ],
+    volatility: [
+      { type: "bollinger", period: 20, multiplier: 2 },
+      { type: "keltner", period: 20, multiplier: 2 },
+      { type: "atr", period: 14 },
+      { type: "choppiness", period: 14 },
+    ],
+    clean: [],
+  };
+  for (const s of chart.getStudies()) chart.removeStudy(s.id);
+  for (const s of presets[e.target.value]) chart.addStudy(s);
+  stack();
+};
+function metric(label, value, cls = "") {
+  const node = document.createElement("div"),
+    title = document.createElement("span"),
+    number = document.createElement("b");
+  title.textContent = label;
+  number.textContent = value;
+  number.className = cls;
+  node.append(title, number);
+  return node;
+}
+const fmt = (n, digits = 0) =>
+  n === null
+    ? "—"
+    : n.toLocaleString("en-US", { maximumFractionDigits: digits });
+function flowSettings() {
+  return {
+    binSize: Number($("#flow-bin").value),
+    barSeconds: interval,
+    valueArea: Number($("#flow-area").value),
+  };
+}
+function seedFlow() {
+  tradeData = generateTrades(bars, interval);
+  $("#flow-bin").value = Number(
+    Math.max(0.01, instrument.base * 0.0006).toPrecision(2),
+  );
+  chart.setTradeData(tradeData, flowSettings());
+  chart.setVolumeProfileVisible(flowVisible);
+  latestResolutionKey = "";
+  scheduleResearch();
+}
+function renderFlow() {
+  const flow = chart.getFlowSnapshot();
+  const profile = flow?.profile;
+  $("#flow-metrics").replaceChildren(
+    metric("Visible trade volume", fmt(profile?.totalVolume ?? 0)),
+    metric(
+      "Classified volume",
+      profile?.totalVolume
+        ? ((profile.classifiedVolume / profile.totalVolume) * 100).toFixed(1) +
+            "%"
+        : "—",
+    ),
+    metric("POC", fmt(profile?.poc ?? null, 2)),
+    metric(
+      "Value area",
+      profile?.valueAreaLow === null || !profile
+        ? "—"
+        : fmt(profile.valueAreaLow, 2) + " – " + fmt(profile.valueAreaHigh, 2),
+    ),
+  );
+  const data = flow?.bars ?? [];
+  const old = $("#footprint-bar").value;
+  $("#footprint-bar").replaceChildren(
+    ...data.slice(-100).map((b) => {
+      const option = document.createElement("option");
+      option.value = b.time;
+      option.textContent =
+        new Date(b.time * 1000).toISOString().slice(11, 16) +
+        " UTC · Δ " +
+        fmt(b.delta);
+      return option;
+    }),
+  );
+  if (data.some((b) => String(b.time) === old)) $("#footprint-bar").value = old;
+  else $("#footprint-bar").value = String(data.at(-1)?.time ?? "");
+  $("#footprint-bar").onchange = () => renderFootprint(flow);
+  const svg = $("#cvd-chart");
+  svg.replaceChildren();
+  if (data.length) {
+    const values = data.map((b) => b.cumulativeDelta),
+      lo = Math.min(0, ...values),
+      hi = Math.max(0, ...values),
+      path = svgNode("path", {
+        d: values
+          .map(
+            (v, i) =>
+              `${i ? "L" : "M"} ${10 + (i / Math.max(1, data.length - 1)) * 280} ${90 - ((v - lo) / (hi - lo || 1)) * 80}`,
+          )
+          .join(" "),
+        fill: "none",
+        stroke: "#5cdbb2",
+        "stroke-width": 2,
+      });
+    svg.append(
+      svgNode("line", {
+        x1: 10,
+        y1: 90 - ((0 - lo) / (hi - lo || 1)) * 80,
+        x2: 290,
+        y2: 90 - ((0 - lo) / (hi - lo || 1)) * 80,
+        stroke: "#697b95",
+        "stroke-dasharray": "3 4",
+      }),
+      path,
+    );
+  }
+  renderFootprint(flow);
+}
+function renderFootprint(flow) {
+  const bar = flow?.bars.find(
+    (b) => String(b.time) === $("#footprint-bar").value,
+  );
+  $("#footprint-levels").replaceChildren(
+    ...(bar?.levels ?? [])
+      .slice()
+      .reverse()
+      .map((l) => {
+        const row = document.createElement("div");
+        row.className = "footprint-row";
+        for (const text of [
+          fmt(l.sell),
+          fmt((l.low + l.high) / 2, 2),
+          fmt(l.buy),
+        ]) {
+          const span = document.createElement("span");
+          span.textContent = text;
+          row.append(span);
+        }
+        return row;
+      }),
+  );
+  if (!bar)
+    $("#footprint-levels").textContent = importedData
+      ? "No trade feed was supplied for this CSV."
+      : "No trades in the visible range.";
+}
+function svgNode(type, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", type);
+  for (const [key, value] of Object.entries(attributes))
+    node.setAttribute(key, String(value));
+  return node;
+}
+$("#flow-apply").onclick = () => {
+  try {
+    chart.setTradeData(tradeData, flowSettings());
+    renderFlow();
+    toast("Trade-level profile settings updated.");
+  } catch (e) {
+    toast(e.message);
+  }
+};
+$("#profile-toggle").onclick = () => {
+  flowVisible = !$("#profile-toggle").classList.contains("selected");
+  chart.setVolumeProfileVisible(flowVisible);
+  $("#profile-toggle").classList.toggle("selected", flowVisible);
+  if (flowVisible) {
+    showPanel("flow");
+    toast(
+      importedData
+        ? "Volume profile needs individual trade data; this CSV contains OHLCV only."
+        : "Profile uses the synthetic trades inside the visible source-bar range.",
+    );
+  }
+};
+chart.on("range", () => {
+  if (researchPanel === "flow") scheduleResearch();
+});
+let optionLegs = [],
+  lastPayoff = null;
+function presetOptions(type) {
+  const base =
+      Math.round(
+        (instrument.symbol === "NIFTY 50" ? 24800 : instrument.base) / 50,
+      ) * 50 || 100,
+    step = Math.max(1, Math.round((base * 0.02) / 10) * 10),
+    premium = Math.max(1, Math.round(base * 0.015));
+  const leg = (kind, side, strike, prem) => ({
+    kind,
+    side,
+    strike,
+    premium: prem,
+    quantity: 1,
+  });
+  optionLegs =
+    type === "strangle"
+      ? [
+          leg("put", "long", base - step, premium * 0.65),
+          leg("call", "long", base + step, premium * 0.65),
+        ]
+      : type === "callspread"
+        ? [
+            leg("call", "long", base, premium),
+            leg("call", "short", base + step, premium * 0.5),
+          ]
+        : type === "putspread"
+          ? [
+              leg("put", "long", base, premium),
+              leg("put", "short", base - step, premium * 0.5),
+            ]
+          : type === "condor"
+            ? [
+                leg("put", "long", base - 2 * step, premium * 0.2),
+                leg("put", "short", base - step, premium * 0.5),
+                leg("call", "short", base + step, premium * 0.5),
+                leg("call", "long", base + 2 * step, premium * 0.2),
+              ]
+            : [
+                leg("put", "long", base, premium),
+                leg("call", "long", base, premium),
+              ];
+  renderLegs();
+  renderPayoff();
+}
+function renderLegs() {
+  $("#option-legs").replaceChildren(
+    ...optionLegs.map((leg, index) => {
+      const row = document.createElement("div");
+      row.className = "option-leg";
+      for (const [key, values] of [
+        ["side", ["long", "short"]],
+        ["kind", ["call", "put"]],
+      ]) {
+        const select = document.createElement("select");
+        select.setAttribute("aria-label", `Leg ${index + 1} ${key}`);
+        for (const value of values) {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = value[0].toUpperCase() + value.slice(1);
+          select.append(option);
+        }
+        select.value = leg[key];
+        select.onchange = () => {
+          leg[key] = select.value;
+          renderPayoff();
+        };
+        row.append(select);
+      }
+      const remove = document.createElement("button");
+      remove.textContent = "×";
+      remove.setAttribute("aria-label", `Remove leg ${index + 1}`);
+      remove.disabled = optionLegs.length === 1;
+      remove.onclick = () => {
+        optionLegs.splice(index, 1);
+        renderLegs();
+        renderPayoff();
+      };
+      row.append(remove);
+      for (const [key, label] of [
+        ["strike", "Strike"],
+        ["premium", "Premium"],
+        ["quantity", "Units"],
+      ]) {
+        const wrapper = document.createElement("label");
+        wrapper.textContent = label;
+        const input = document.createElement("input");
+        input.type = "number";
+        input.min = key === "premium" ? "0" : "1";
+        input.step = key === "quantity" ? "1" : ".01";
+        input.value = leg[key];
+        input.setAttribute("aria-label", `Leg ${index + 1} ${label}`);
+        input.oninput = () => {
+          leg[key] = Number(input.value);
+          renderPayoff();
+        };
+        wrapper.append(input);
+        row.append(wrapper);
+      }
+      return row;
+    }),
+  );
+}
+function renderPayoff() {
+  try {
+    const result = analyzePayoff(optionLegs);
+    lastPayoff = result;
+    const svg = $("#payoff-chart");
+    svg.replaceChildren();
+    const lo = Math.min(0, ...result.points.map((p) => p.profit)),
+      hi = Math.max(0, ...result.points.map((p) => p.profit)),
+      y = (v) => 135 - ((v - lo) / (hi - lo || 1)) * 115,
+      x = (i) => 15 + (i / (result.points.length - 1)) * 270,
+      zero = y(0);
+    svg.append(
+      svgNode("line", {
+        x1: 15,
+        y1: zero,
+        x2: 285,
+        y2: zero,
+        stroke: "#65748e",
+        "stroke-dasharray": "3 4",
+      }),
+    );
+    const path = svgNode("path", {
+      d: result.points
+        .map((p, i) => `${i ? "L" : "M"} ${x(i)} ${y(p.profit)}`)
+        .join(" "),
+      stroke: "#8aaeff",
+      "stroke-width": 2,
+      fill: "none",
+    });
+    svg.append(path);
+    for (const [label, xx, anchor] of [
+      [fmt(result.points[0].spot, 0), 15, "start"],
+      [fmt(result.points.at(-1).spot, 0), 285, "end"],
+    ]) {
+      const text = svgNode("text", {
+        x: xx,
+        y: 155,
+        fill: "#8392aa",
+        "font-size": 10,
+        "text-anchor": anchor,
+      });
+      text.textContent = label;
+      svg.append(text);
+    }
+    $("#option-metrics").replaceChildren(
+      metric(
+        "Net premium " + (result.netPremium >= 0 ? "paid" : "received"),
+        fmt(Math.abs(result.netPremium), 2),
+      ),
+      metric(
+        "Maximum loss",
+        result.maxLoss === null ? "UNBOUNDED" : fmt(result.maxLoss, 2),
+        result.maxLoss === null ? "down" : "",
+      ),
+      metric(
+        "Maximum profit",
+        result.maxProfit === null ? "Unbounded" : fmt(result.maxProfit, 2),
+      ),
+      metric(
+        "Break-evens",
+        result.breakEvens.map((x) => fmt(x, 2)).join(" / ") || "None",
+      ),
+    );
+    $("#option-risk").classList.toggle("unbounded", result.maxLoss === null);
+    $("#option-risk").textContent =
+      result.maxLoss === null
+        ? "UNBOUNDED LOSS: this position includes uncovered upside exposure. A short call can lose without a fixed limit. Margin and liquidation are not modeled."
+        : "Theoretical expiry loss is bounded by the entered legs. Premiums and quantities are illustrative inputs; this is not a trade recommendation.";
+  } catch (error) {
+    lastPayoff = null;
+    $("#option-risk").classList.add("unbounded");
+    $("#option-risk").textContent = error.message;
+    $("#option-metrics").replaceChildren();
+    $("#payoff-chart").replaceChildren();
+  }
+}
+$("#option-strategy").onchange = (e) => presetOptions(e.target.value);
+$("#option-add").onclick = () => {
+  if (optionLegs.length >= 12) {
+    toast("At most 12 legs.");
+    return;
+  }
+  optionLegs.push({ ...optionLegs.at(-1), side: "long" });
+  renderLegs();
+  renderPayoff();
+};
+$("#option-export").onclick = () => {
+  if (lastPayoff)
+    file(
+      "malkari-expiry-payoff.csv",
+      [
+        "spot,profit",
+        ...lastPayoff.points.map((p) => `${p.spot},${p.profit}`),
+      ].join("\r\n"),
+      "text/csv",
+    );
+};
+seedFlow();
+stack();
+renderObjects();
+renderLens();
+presetOptions("straddle");
+const performanceTimer = setInterval(() => {
+  const stats = chart.getPerformance();
+  $("#performance-readout").textContent =
+    `${stats.lastRenderMs.toFixed(1)} ms last render · ${fmt(stats.visibleBars)} visible bars`;
+}, 1200);
+window.addEventListener("pagehide", () => {
+  clearInterval(performanceTimer);
+  clearTimeout(researchTimer);
+  cancelAnimationFrame(lensFrame);
+});

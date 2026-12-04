@@ -1,6 +1,6 @@
 {
   "name": "malkari-charts",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An original dependency-free Canvas financial charting SDK with studies, drawings, replay and data-feed adapters",
   "type": "module",
   "main": "dist/malkari-charts.cjs",
@@ -42,7 +42,10 @@
     "bench": "tsx scripts/bench.ts",
     "scan": "node scripts/scan.mjs",
     "prepack": "npm run build",
-    "test:package": "node scripts/package-smoke.mjs"
+    "test:package": "node scripts/package-smoke.mjs",
+    "test:advanced": "node scripts/advanced-browser.mjs",
+    "test:mobile": "node scripts/mobile.mjs",
+    "bench:browser": "node scripts/performance.mjs"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

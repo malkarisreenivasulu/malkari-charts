@@ -1,29 +1,26 @@
 # Scope and roadmap
 
-## Released core
+## v0.2 developer preview
 
-The feature matrix in the README describes implemented features. v0.1.0 is a developer preview for positive-price time-based OHLCV and moderate retained history. The code and branding are original and independently MIT licensed. This is not an implementation of TradingView Pine Script, ChartIQ APIs or a compatible drop-in replacement.
+Implemented: the original financial-chart SDK, 40 study types, 11 editable drawing tools, search/categories/favorites/settings, explainable historical Evidence Lens, trade-based profile/footprint chart/delta, expiration option-leg payoffs, pointer/touch interactions, replay and linked views. Read the README and API contracts for exact limits.
 
-## Before a stable 1.0
+The upgrade uses incremental core-study caches, exact range indexes and pixel-aware rendering. It has reproducible benchmarks and Chromium/WebKit mobile-emulation checks. None of this constitutes independent certification, exhaustive physical-device coverage, platform parity or comparative performance proof.
 
-- Independent financial reference fixtures and broader browser/accessibility coverage.
-- Incremental indicator caches; benchmark rendering and latency under burst feeds.
-- Exchange-session calendars, gaps, holidays, overnight sessions and session-aware VWAP.
-- Drawing selection, draggable handles, editing, persistent viewport, undo/redo.
-- Configurable pane resizing, price-axis dragging, study legends and data tables.
-- More chart types and tested negative/zero price handling where appropriate.
-- Documented API stability policy and migration tests for every layout version.
+## Next priorities
 
-## Beyond the first release
+- Independent formula fixtures, especially platform-specific seed/tie conventions.
+- Fast retention-cap eviction and incremental support for the remaining studies.
+- Exchange session/holiday calendars, corporate actions and genuinely calendar-aligned multi-timeframe inputs.
+- Pane resizing/reordering and accessible non-Canvas data tables.
+- More drawing geometry, stronger hit testing and cancellation/gesture coverage.
+- Append-oriented trade ingestion, sequence-aware adapters and measured large-volume flow performance.
+- Licensed option-chain adapters, tested valuation/Greeks modules and explicit settlement assumptions, separate from execution.
+- Worker/offscreen rendering only after measured needs justify it.
 
-- Plugin studies and a safe extension API; workers and offscreen rendering after measurement.
-- Better aggregation, corporate actions and adjusted-history conventions in separate adapters.
-- Accessibility alternatives to Canvas and multilingual localization.
-- Market depth, volume profiles, footprint, options analytics and advanced annotations if contributors can supply sound designs and test data.
-- Framework wrappers after the vanilla API stabilizes.
+There is no live broker adapter, TBT multicast decoder, L2 order-book/DOM reconstruction, Pine interpreter, strategy fill model, option-chain service, margin engine, account system, order placement or autonomous execution in this release. The Ichimoku study is an explicitly unshifted line variant; not a projected cloud implementation. Renko is close-only fixed-size, not tick/ATR Renko. There are 11 drawing tools, not 90 or hundreds.
 
-There are **no implemented promises** of exchange-grade TBT ingestion, tick reconstruction, market-depth/order-flow charts, 100+ drawing tools, hundreds of indicators, strategy backtesting, mobile-native apps, news, screeners, fundamentals, broker connections, cloud workspaces or order placement. These are different product layers, not hidden features of this SDK.
+## References and provenance
 
-Established platforms have years of specialized work behind them. Useful reference documentation: [TradingView Advanced Charts](https://www.tradingview.com/charting-library-docs/), [Lightweight Charts](https://tradingview.github.io/lightweight-charts/), [OpenAlgo Charts](https://marketcalls.github.io/openalgo-charts/). No claim of superiority or comparative performance is made. Evaluate licenses and functionality directly when choosing a production dependency.
+User-supplied UX reference: [OpenAlgo live examples](https://marketcalls.github.io/openalgo-charts/examples/), particularly editable drawings, study controls and runnable examples. Also useful: [TradingView indicators](https://www.tradingview.com/charting-library-docs/latest/ui_elements/indicators/), [TradingView mobile specifics](https://www.tradingview.com/charting-library-docs/latest/mobile_specifics/), [StockCharts formula explanations](https://chartschool.stockcharts.com/table-of-contents/technical-indicators-and-overlays).
 
-Contributions should be small, testable and grounded in real use cases. Open an issue before proposing a major architectural or public API change. Roadmap entries are directions, not delivery dates.
+No vendor chart engine or drawing implementation was copied or added as a dependency. This SDK is original and MIT licensed. No ChartIQ/TradingView/OpenAlgo affiliation or superiority is claimed. Compare actual functionality and licenses when choosing a production dependency. Roadmap items are directions, not delivery promises.
