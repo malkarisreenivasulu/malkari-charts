@@ -42,6 +42,7 @@ import {
   renko,
   toCSV,
 } from "./data.js";
+import { validateMarkers } from "./history.js";
 import { StudyCache } from "./streaming.js";
 const themes: Record<"dark" | "light", Theme> = {
   dark: {
@@ -182,6 +183,7 @@ export class FinancialChart {
   private studies: Study[] = [];
   private drawings: Drawing[] = [];
   private alerts: PriceAlert[] = [];
+  private markers: import("./types.js").ChartMarker[] = [];
   private comparisons = new Map<string, { points: Point[]; color: string }>();
   private listeners = new Map<string, Set<(event: any) => void>>();
   private observer: ResizeObserver;
@@ -405,10 +407,40 @@ export class FinancialChart {
     }
     this.changed(replace ? "replace" : "append");
   }
-  private changed(change: "set" | "replace" | "append") {
+  private changed(change: "set" | "replace" | "append" | "prepend") {
     this.dirty = true;
     this.schedule();
     this.emit("data", { count: this.data().length, change });
+  }
+  /** Prepend older history without resetting the visible time window or replay cutoff. */
+  prependData(input: readonly Candle[]): import("./types.js").HistoryMerge {
+    this.alive();
+    const incoming = validateBars(input);
+    const first = this.source[0]?.time;
+    const older =
+      first === undefined ? incoming : incoming.filter((b) => b.time < first);
+    if (!older.length) return { added: 0, updated: 0, evicted: 0 };
+    if (first === undefined) {
+      this.setData(older);
+      return {
+        added: this.source.length,
+        updated: 0,
+        evicted: Math.max(0, older.length - this.source.length),
+      };
+    }
+    const room = Math.max(0, this.opts.maxBars! - this.source.length),
+      accepted = room ? older.slice(-room) : [];
+    const kept = room ? accepted : [];
+    if (!kept.length) return { added: 0, updated: 0, evicted: older.length };
+    this.source = [...kept, ...this.source];
+    this.start += kept.length;
+    if (this.replay !== null) this.replay += kept.length;
+    this.changed("prepend");
+    return {
+      added: kept.length,
+      updated: 0,
+      evicted: older.length - kept.length,
+    };
   }
   getData(): Candle[] {
     this.alive();
@@ -424,10 +456,13 @@ export class FinancialChart {
     this.dirty = true;
     if (this.source.length > next.maxBars!) {
       const removed = this.source.length - next.maxBars!;
-      this.source = this.source.slice(removed);
-      if (this.replay !== null)
-        this.replay = Math.max(1, this.replay - removed);
-      this.start = Math.max(0, this.start - removed);
+      const cut =
+        this.replay === null
+          ? removed
+          : Math.max(0, this.replay - next.maxBars!);
+      this.source = this.source.slice(cut, cut + next.maxBars!);
+      if (this.replay !== null) this.replay -= cut;
+      this.start = Math.max(0, this.start - cut);
     }
     if (next.type !== previousType) this.fitContent();
     if (densityChanged && this.autoDensity) this.resetView();
@@ -577,6 +612,15 @@ export class FinancialChart {
       dash: style.dash,
       label: style.label,
     };
+  }
+  setMarkers(input: readonly import("./types.js").ChartMarker[]): void {
+    this.alive();
+    this.markers = validateMarkers(input);
+    this.schedule();
+  }
+  getMarkers(): import("./types.js").ChartMarker[] {
+    this.alive();
+    return this.markers.map((m) => ({ ...m }));
   }
   addAlert(input: PriceAlert): void {
     this.alive();
@@ -1007,6 +1051,31 @@ export class FinancialChart {
     for (const r of priceResults) this.plot(r, p, from, to);
     this.drawVolumeProfile(p);
     this.drawAnnotations(p);
+    if (this.opts.type !== "renko")
+      for (const marker of this.markers) {
+        if (
+          !this.view.length ||
+          marker.time < this.view[0].time ||
+          marker.time > this.view.at(-1)!.time
+        )
+          continue;
+        const index = this.indexAt(marker.time),
+          bar = this.view[index],
+          x = this.x(index);
+        if (x < 0 || x > w) continue;
+        const above = marker.position === "above",
+          y = this.y(above ? bar.high : bar.low, p) + (above ? -14 : 14);
+        c.fillStyle = marker.color ?? t.accent;
+        c.beginPath();
+        c.arc(x, y, 4, 0, Math.PI * 2);
+        c.fill();
+        this.text(
+          marker.text,
+          x + 7,
+          y + (above ? -5 : 13),
+          marker.color ?? t.accent,
+        );
+      }
     c.restore();
     for (const pane of this.panes.slice(1)) {
       c.save();
@@ -2024,11 +2093,17 @@ export class FinancialChart {
     this.drawingHistory.clear();
     this.selected = null;
     this.alerts = value.alerts;
-    this.source = this.source.slice(-next.maxBars!);
-    if (this.replay !== null)
-      this.replay = Math.min(this.replay, this.source.length);
+    if (this.source.length > next.maxBars!) {
+      const cut =
+        this.replay === null
+          ? this.source.length - next.maxBars!
+          : Math.max(0, this.replay - next.maxBars!);
+      this.source = this.source.slice(cut, cut + next.maxBars!);
+      if (this.replay !== null) this.replay -= cut;
+    }
     this.anchor = null;
     this.dirty = true;
+    this.resize();
     this.resetView();
   }
   exportCSV(): string {
@@ -2058,6 +2133,7 @@ export class FinancialChart {
     this.studies = [];
     this.drawings = [];
     this.alerts = [];
+    this.markers = [];
     this.panes = [];
     this.plotBounds.clear();
     this.plotRanges = new PlotRanges();

@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "node": "v24.15.0",
   "platform": "darwin",
   "architecture": "arm64",
@@ -8,163 +8,163 @@
   "studies": [
     {
       "type": "sma",
-      "ms": 1.669
+      "ms": 1.848
     },
     {
       "type": "ema",
-      "ms": 0.916
+      "ms": 2.659
     },
     {
       "type": "wma",
-      "ms": 5.772
+      "ms": 5.464
     },
     {
       "type": "hma",
-      "ms": 9.57
+      "ms": 10.012
     },
     {
       "type": "rma",
-      "ms": 0.522
+      "ms": 1.292
     },
     {
       "type": "dema",
-      "ms": 2.943
+      "ms": 4.905
     },
     {
       "type": "tema",
-      "ms": 2.058
+      "ms": 6.441
     },
     {
       "type": "trima",
-      "ms": 1.16
+      "ms": 1.287
     },
     {
       "type": "vwma",
-      "ms": 12.484
+      "ms": 12.397
     },
     {
       "type": "bollinger",
-      "ms": 4.661
+      "ms": 4.44
     },
     {
       "type": "keltner",
-      "ms": 2.868
+      "ms": 3.232
     },
     {
       "type": "envelopes",
-      "ms": 1.138
+      "ms": 1.647
     },
     {
       "type": "vwap",
-      "ms": 8.911
+      "ms": 8.501
     },
     {
       "type": "supertrend",
-      "ms": 1.791
+      "ms": 1.716
     },
     {
       "type": "ichimoku",
-      "ms": 19.3
+      "ms": 46.063
     },
     {
       "type": "psar",
-      "ms": 1.031
+      "ms": 1.027
     },
     {
       "type": "rsi",
-      "ms": 2.016
+      "ms": 2.417
     },
     {
       "type": "macd",
-      "ms": 1.583
+      "ms": 2.637
     },
     {
       "type": "adx",
-      "ms": 3.588
+      "ms": 3.388
     },
     {
       "type": "atr",
-      "ms": 0.72
+      "ms": 0.791
     },
     {
       "type": "stochastic",
-      "ms": 6.056
+      "ms": 6.191
     },
     {
       "type": "stochrsi",
-      "ms": 4.579
+      "ms": 5.76
     },
     {
       "type": "williamsr",
-      "ms": 7.168
+      "ms": 7.229
     },
     {
       "type": "mfi",
-      "ms": 4.402
+      "ms": 4.903
     },
     {
       "type": "cmf",
-      "ms": 9.913
+      "ms": 10.254
     },
     {
       "type": "obv",
-      "ms": 0.742
+      "ms": 0.78
     },
     {
       "type": "cci",
-      "ms": 3.372
+      "ms": 3.465
     },
     {
       "type": "roc",
-      "ms": 0.691
+      "ms": 0.813
     },
     {
       "type": "momentum",
-      "ms": 0.824
+      "ms": 0.641
     },
     {
       "type": "aroon",
-      "ms": 2.202
+      "ms": 2.341
     },
     {
       "type": "awesome",
-      "ms": 1.485
+      "ms": 1.536
     },
     {
       "type": "donchian",
-      "ms": 8.423
+      "ms": 29.71
     },
     {
       "type": "stddev",
-      "ms": 9.786
+      "ms": 17.448
     },
     {
       "type": "bbwidth",
-      "ms": 2.747
+      "ms": 3.002
     },
     {
       "type": "zscore",
-      "ms": 10.771
+      "ms": 10.479
     },
     {
       "type": "coppock",
-      "ms": 3.905
+      "ms": 4.634
     },
     {
       "type": "ultimate",
-      "ms": 22.697
+      "ms": 22.25
     },
     {
       "type": "trix",
-      "ms": 1.339
+      "ms": 1.225
     },
     {
       "type": "dpo",
-      "ms": 0.729
+      "ms": 1.218
     },
     {
       "type": "choppiness",
-      "ms": 9.996
+      "ms": 11.012
     }
   ],
   "incremental": {
@@ -179,9 +179,9 @@
       "obv"
     ],
     "iterations": 200,
-    "referenceMs": 3197.770834,
-    "cachedMs": 4.460999999999785,
-    "speedup": 716.8282524098081
+    "referenceMs": 3518.0585419999998,
+    "cachedMs": 4.586291000000074,
+    "speedup": 767.0814045597942
   },
   "notes": [
     "Local synthetic Node study-computation measurements. Not browser FPS or competitor benchmarks.",

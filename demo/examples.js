@@ -1,9 +1,10 @@
 import { generate, generateTrades } from "./data.js";
 const { createChart, analyzePayoff } = window.MalkariCharts;
 function drawingExample() {
-  const bars = generate(100, 300, 260),
+  const bars = generate(1500, 300, 260),
     chart = createChart("#drawing-example", {
-      instrument: "EDITABLE DRAWINGS",
+      instrument: "INFY · NSE · EDITABLE DRAWINGS",
+      timezone: "Asia/Kolkata",
       priceOnlyAutoScale: true,
     });
   chart.setData(bars);
@@ -32,14 +33,15 @@ function drawingExample() {
   return chart;
 }
 function flowExample() {
-  const bars = generate(100, 300, 260),
+  const bars = generate(1500, 300, 260),
     chart = createChart("#flow-example", {
-      instrument: "SYNTHETIC TRADE PROFILE",
+      instrument: "INFY · NSE · SYNTHETIC TRADE PROFILE",
+      timezone: "Asia/Kolkata",
       priceOnlyAutoScale: true,
     });
   chart.setData(bars);
   chart.setTradeData(generateTrades(bars, 300), {
-    binSize: 0.2,
+    binSize: 2,
     barSeconds: 300,
     valueArea: 0.7,
   });
@@ -51,34 +53,25 @@ function payoffExample(strangle = false) {
     {
       kind: "put",
       side: "long",
-      strike: strangle ? 95 : 100,
-      premium: strangle ? 3 : 5,
+      strike: strangle ? 24500 : 25000,
+      premium: strangle ? 150 : 250,
       quantity: 1,
     },
     {
       kind: "call",
       side: "long",
-      strike: strangle ? 105 : 100,
-      premium: strangle ? 2 : 5,
+      strike: strangle ? 25500 : 25000,
+      premium: strangle ? 170 : 250,
       quantity: 1,
     },
   ];
-  return analyzePayoff(legs, { from: 75, to: 125 });
+  return analyzePayoff(legs, { from: 23000, to: 27000 });
 }
 function performanceExample() {
-  const bars = Array.from({ length: 100000 }, (_, i) => {
-    const close = 100 + Math.sin(i / 120) * 5 + Math.sin(i / 19);
-    return {
-      time: 1700000000 + i * 60,
-      open: close - 0.15,
-      high: close + 0.4,
-      low: close - 0.4,
-      close,
-      volume: 1000 + (i % 500),
-    };
-  });
+  const bars = generate(1500, 60, 100000, 937);
   const chart = createChart("#performance-example", {
-    instrument: "100K SOURCE BARS",
+    instrument: "INFY · NSE · 100K SYNTHETIC BARS",
+    timezone: "Asia/Kolkata",
     maxBars: 100000,
     showVolume: true,
   });

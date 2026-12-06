@@ -15,7 +15,7 @@ const bars: Candle[] = Array.from({ length: 20000 }, (_, i) => {
   };
 });
 const report = {
-  version: "0.2.0",
+  version: "0.3.0",
   node: process.version,
   platform: process.platform,
   architecture: process.arch,

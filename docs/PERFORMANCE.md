@@ -1,4 +1,4 @@
-# Performance and measurement · v0.2
+# Performance and measurement · v0.3
 
 The SDK uses the following optimizations:
 
@@ -22,7 +22,7 @@ The Node run computes all 40 studies on 20,000 synthetic candles, then compares 
 
 The browser run uses 100,000 positive-price candles, five studies, a 1200×650 chart, pixel ratio 1 and a 1280×800 viewport. It records cold setup plus first-paint wait, renderer CPU for 30 dense range changes, and renderer CPU for 60 tail updates on a recent-candle view. Separate wall samples deliberately wait two animation frames, so they include scheduling delays. A 10,000-update synchronous burst verifies render coalescing. Renderer CPU excludes GPU presentation, network, parsing from a broker, the app's evidence/flow panels and trade-profile analysis.
 
-Use the committed JSON for exact numbers. A representative local run after the range-index improvement had dense panning around 6 ms median and forming-bar rendering around 2–3 ms median; those are workload-specific observations. Frame smoothness on physical mobile hardware still needs device testing.
+Use the committed JSON for exact numbers. The v0.3 local artifact reports 4.4 ms median dense-pan rendering and 0.6 ms median tail rendering; these are workload-specific CPU observations. Frame smoothness on physical mobile hardware still needs device testing.
 
 ## Limits
 

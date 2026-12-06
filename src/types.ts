@@ -163,7 +163,7 @@ export interface ChartEvents {
   destroy: undefined;
   crosshair: { time: number | null; candle: Candle | null };
   range: VisibleRange | null;
-  data: { count: number; change: "set" | "append" | "replace" };
+  data: { count: number; change: "set" | "append" | "replace" | "prepend" };
   drawing: Drawing[];
   alert: { alert: PriceAlert; candle: Candle };
   error: { message: string };
@@ -181,4 +181,36 @@ export interface DataFeed {
     request: FeedRequest,
     update: (bar: Candle, options?: { confirmed?: boolean }) => void,
   ): () => void;
+}
+
+/** Connection diagnostics contain no adapter requests, credentials or raw provider errors. */
+export interface FeedState {
+  phase: "loading" | "ready" | "streaming" | "error" | "disconnected";
+  symbol: string;
+  interval: string;
+  historyBars: number;
+  updates: number;
+  lastBarTime: number | null;
+  error?:
+    | "history-timeout"
+    | "history-or-subscription-failed"
+    | "invalid-update"
+    | "unsubscribe-failed";
+}
+export interface FeedConnectionOptions {
+  /** 30s by default, 0 disables; cancellation does not rely on provider cooperation. */
+  historyTimeoutMs?: number;
+  onState?: (state: FeedState) => void;
+}
+export interface HistoryMerge {
+  added: number;
+  updated: number;
+  evicted: number;
+}
+export interface ChartMarker {
+  id: string;
+  time: number;
+  position: "above" | "below";
+  text: string;
+  color?: string;
 }

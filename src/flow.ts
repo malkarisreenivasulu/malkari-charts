@@ -35,6 +35,7 @@ export interface FlowOptions {
   binSize: number;
   barSeconds: number;
   valueArea?: number;
+  anchorSeconds?: number;
 }
 export interface FlowSnapshot {
   profile: VolumeProfile;
@@ -76,6 +77,8 @@ export function validateFlowOptions(o: FlowOptions): FlowOptions {
     !Number.isInteger(o.barSeconds) ||
     o.barSeconds < 1 ||
     o.barSeconds > 604800 ||
+    !Number.isSafeInteger(o.anchorSeconds ?? 0) ||
+    Math.abs(o.anchorSeconds ?? 0) > 86400 ||
     !Number.isFinite(o.valueArea ?? 0.7) ||
     (o.valueArea ?? 0.7) <= 0 ||
     (o.valueArea ?? 0.7) > 1
@@ -87,6 +90,9 @@ export function validateFlowOptions(o: FlowOptions): FlowOptions {
     binSize: o.binSize,
     barSeconds: o.barSeconds,
     valueArea: o.valueArea ?? 0.7,
+    ...(o.anchorSeconds === undefined
+      ? {}
+      : { anchorSeconds: o.anchorSeconds }),
   };
 }
 function levelsFor(trades: readonly Trade[], binSize: number): VolumeLevel[] {
@@ -188,7 +194,10 @@ export function analyzeFlow(
     profile = profileFor(valid, o.binSize, o.valueArea!),
     groups = new Map<number, Trade[]>();
   for (const t of valid) {
-    const time = Math.floor(t.time / o.barSeconds) * o.barSeconds;
+    const time =
+      Math.floor((t.time - (o.anchorSeconds ?? 0)) / o.barSeconds) *
+        o.barSeconds +
+      (o.anchorSeconds ?? 0);
     let list = groups.get(time);
     if (!list) groups.set(time, (list = []));
     list.push(t);

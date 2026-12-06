@@ -1,5 +1,5 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
   "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
   "viewport": {
     "width": 1280,
@@ -7,23 +7,23 @@
     "pixelRatio": 1
   },
   "cold100k": {
-    "wallMs": 113.90000009536743,
-    "rendererMs": 11.299999952316284,
+    "wallMs": 104.70000004768372,
+    "rendererMs": 10,
     "retainedBars": 100000
   },
   "densePanRendererMs": {
-    "p50": 5.799999952316284,
-    "p95": 6.299999952316284,
-    "max": 9.400000095367432
+    "p50": 4.400000095367432,
+    "p95": 5.400000095367432,
+    "max": 6.099999904632568
   },
   "tailUpdateRendererMs": {
-    "p50": 2.299999952316284,
-    "p95": 2.8000001907348633,
-    "max": 2.8999998569488525
+    "p50": 0.5999999046325684,
+    "p95": 1.3999998569488525,
+    "max": 2.299999952316284
   },
   "tailUpdateWithTwoFrameWaitMs": {
     "p50": 33.30000019073486,
-    "p95": 34.299999952316284,
+    "p95": 34.19999980926514,
     "max": 34.40000009536743
   },
   "burst": {

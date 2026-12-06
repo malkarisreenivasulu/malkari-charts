@@ -275,7 +275,7 @@ try {
   await page.locator(".symbol").nth(3).click();
   assert.equal(
     await page.evaluate(() => demo.chart.getOptions().instrument),
-    "AAPL",
+    "INFY",
   );
   await page.locator(".symbol").first().click();
   await page.locator('[data-panel="lens"]').click();

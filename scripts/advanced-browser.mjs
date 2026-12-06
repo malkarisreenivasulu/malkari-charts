@@ -224,7 +224,7 @@ try {
     () => window.examples?.drawing.getDrawings().length === 2,
   );
   await page.locator("#example-strangle").click();
-  assert.match(await page.locator("#payoff-status").textContent(), /90 \/ 110/);
+  assert.match(await page.locator("#payoff-status").textContent(), /24180 \/ 25820/);
   await page.locator("#example-load").click();
   await page.waitForFunction(
     () => window.examples.performanceChart?.getData().length === 100000,

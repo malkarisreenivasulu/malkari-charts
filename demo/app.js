@@ -1,4 +1,4 @@
-import { generate, random, generateTrades } from "./data.js";
+import { generate, random, generateTrades, demoCalendar } from "./data.js";
 export { generate };
 const {
   createChart,
@@ -7,7 +7,8 @@ const {
   parseCSV,
   linkCharts,
   analyzeTrend,
-  aggregateBars,
+  aggregateSessionBars,
+  nextSessionTime,
   analyzePayoff,
   drawingTools,
 } = window.MalkariCharts;
@@ -29,14 +30,14 @@ const instruments = [
   },
   { symbol: "NIFTY 50", name: "Nifty 50 Index", base: 24800, exchange: "NSE" },
   { symbol: "HDFCBANK", name: "HDFC Bank", base: 1740, exchange: "NSE" },
-  { symbol: "AAPL", name: "Apple Inc.", base: 224, exchange: "NASDAQ" },
-  { symbol: "MSFT", name: "Microsoft Corp.", base: 425, exchange: "NASDAQ" },
+  { symbol: "INFY", name: "Infosys", base: 1500, exchange: "NSE" },
   {
-    symbol: "BTCUSD",
-    name: "Bitcoin / US Dollar",
-    base: 97400,
-    exchange: "CRYPTO",
+    symbol: "TCS",
+    name: "Tata Consultancy Services",
+    base: 3400,
+    exchange: "NSE",
   },
+  { symbol: "SBIN", name: "State Bank of India", base: 780, exchange: "NSE" },
 ];
 let instrument = instruments[0],
   interval = 300,
@@ -51,7 +52,7 @@ let instrument = instruments[0],
   importedData = false;
 const chart = createChart("#chart", {
   instrument: instrument.symbol,
-  timezone: "UTC",
+  timezone: "Asia/Kolkata",
   maxBars: 20000,
   priceOnlyAutoScale: true,
   fontSize: 12,
@@ -216,6 +217,7 @@ function selectInstrument(item) {
   comparison = false;
   $("#compare").classList.remove("selected");
   chart.setOptions({ instrument: item.symbol, renkoSize: item.base * 0.002 });
+  if (item.symbol === "NIFTY 50") bars = bars.map(({ volume, ...b }) => b);
   chart.setData(bars);
   seedFlow();
   $("#instrument").replaceChildren(document.createTextNode(item.symbol + " "));
@@ -290,7 +292,7 @@ $("#chart-type").onchange = (e) => {
     e.target.value,
   )
     ? "DERIVED PRICE · SOURCE STUDIES"
-    : "SOURCE OHLC · UTC";
+    : "SOURCE OHLC · IST";
   if (e.target.value === "renko")
     toast(
       "Close-only fixed-size Renko. Studies and volume hidden; bricks are derived prices.",
@@ -481,16 +483,19 @@ $("#simulate").onclick = () => {
     if (!last) return;
     const close = last.close * (1 + (random() - 0.45) * 0.003);
     const bar = {
-      time: last.time + interval,
+      time: nextSessionTime(last.time, interval, demoCalendar),
       open: last.close,
       close,
       high: Math.max(last.close, close) * (1 + random() * 0.001),
       low: Math.min(last.close, close) * (1 - random() * 0.001),
-      volume: Math.round(30000 + random() * 70000),
+      ...(instrument.symbol === "NIFTY 50"
+        ? {}
+        : { volume: Math.round(30000 + random() * 70000) }),
     };
     chart.update(bar, { confirmed: true });
     bars = chart.getData();
-    tradeData.push(...generateTrades([bar], interval));
+    if (instrument.symbol !== "NIFTY 50")
+      tradeData.push(...generateTrades([bar], interval));
     if (tradeData.length > 100000)
       tradeData.splice(0, tradeData.length - 100000);
     chart.setTradeData(tradeData, flowSettings());
@@ -755,11 +760,13 @@ function renderLens() {
   $("#lens-time").textContent =
     lens.time === null
       ? "No source data"
-      : new Date(lens.time * 1000)
-          .toISOString()
-          .slice(0, 16)
-          .replace("T", " ") +
-        " UTC · " +
+      : new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          dateStyle: "medium",
+          timeStyle: "short",
+          hour12: false,
+        }).format(lens.time * 1000) +
+        " IST · " +
         ($("#lens-cursor").checked && cursorTime !== null
           ? "historical cursor"
           : "latest revealed");
@@ -787,7 +794,13 @@ function renderLens() {
       return row;
     }),
   );
-  const key = String(lens.time) + "/" + chart.getData().length;
+  const key = [
+    instrument.symbol,
+    importedData,
+    interval,
+    lens.time,
+    chart.getData().length,
+  ].join("/");
   if (key !== latestResolutionKey) {
     latestResolutionKey = key;
     const data = chart
@@ -795,9 +808,15 @@ function renderLens() {
       .filter((b) => lens.time !== null && b.time <= lens.time);
     resolutionEvidence = [
       { label: "Source interval", lens },
-      ...[5, 15].map((factor) => ({
-        label: factor + "× complete bar groups",
-        lens: analyzeTrend(aggregateBars(data, factor), "UTC"),
+      ...(importedData || interval >= 86400
+        ? []
+        : [5, 15].filter((factor) => interval * factor <= 86400)
+      ).map((factor) => ({
+        label: (interval * factor) / 60 + "m complete session groups",
+        lens: analyzeTrend(
+          aggregateSessionBars(data, interval, interval * factor, demoCalendar),
+          "Asia/Kolkata",
+        ),
       })),
     ];
   }
@@ -978,11 +997,13 @@ function flowSettings() {
   return {
     binSize: Number($("#flow-bin").value),
     barSeconds: interval,
+    anchorSeconds: 13500,
     valueArea: Number($("#flow-area").value),
   };
 }
 function seedFlow() {
-  tradeData = generateTrades(bars, interval);
+  tradeData =
+    instrument.symbol === "NIFTY 50" ? [] : generateTrades(bars, interval);
   $("#flow-bin").value = Number(
     Math.max(0.01, instrument.base * 0.0006).toPrecision(2),
   );
@@ -1018,8 +1039,13 @@ function renderFlow() {
       const option = document.createElement("option");
       option.value = b.time;
       option.textContent =
-        new Date(b.time * 1000).toISOString().slice(11, 16) +
-        " UTC · Δ " +
+        new Intl.DateTimeFormat("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).format(b.time * 1000) +
+        " IST · Δ " +
         fmt(b.delta);
       return option;
     }),
@@ -1084,7 +1110,9 @@ function renderFootprint(flow) {
   if (!bar)
     $("#footprint-levels").textContent = importedData
       ? "No trade feed was supplied for this CSV."
-      : "No trades in the visible range.";
+      : instrument.symbol === "NIFTY 50"
+        ? "A cash index has no direct trade prints. Use an equity or a licensed futures feed for order flow."
+        : "No trades in the visible range.";
 }
 function svgNode(type, attributes) {
   const node = document.createElementNS("http://www.w3.org/2000/svg", type);

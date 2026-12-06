@@ -1,3 +1,8 @@
+const { nextSessionTime, NSE_REGULAR_SESSION } = window.MalkariCharts;
+export const demoCalendar = {
+  ...NSE_REGULAR_SESSION,
+  closedDates: ["2026-10-20", "2026-11-10", "2026-11-24", "2026-12-25"],
+};
 let seed = 93741;
 export const random = () => {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
@@ -7,7 +12,9 @@ export function generate(base = 2940, step = 300, n = 600, offset = 0) {
   seed = 93741 + offset;
   let price = base * 0.976;
   const start = Date.UTC(2026, 9, 12, 3, 45) / 1000;
+  let time = start;
   return Array.from({ length: n }, (_, i) => {
+    if (i) time = nextSessionTime(time, step, demoCalendar);
     const open = price,
       drift =
         Math.sin(i / 34) * 0.00065 +
@@ -15,7 +22,7 @@ export function generate(base = 2940, step = 300, n = 600, offset = 0) {
         (i % 210 > 130 && i % 210 < 185 ? 0.00055 : -0.00012);
     price = Math.max(base * 0.1, open * (1 + drift + (random() - 0.5) * 0.005));
     return {
-      time: start + i * step,
+      time,
       open,
       high: Math.max(open, price) * (1 + random() * 0.0014),
       low: Math.min(open, price) * (1 - random() * 0.0014),
@@ -49,7 +56,18 @@ export function generateTrades(bars, interval, count = 16) {
                   : Math.max(bar.low, Math.min(bar.high, interpolated)),
         side = rnd();
       return {
-        time: bar.time + ((i + 0.5) * interval) / count,
+        time:
+          bar.time +
+          ((i + 0.5) *
+            Math.min(
+              interval,
+              Math.max(
+                1,
+                window.MalkariCharts.sessionAt(bar.time, demoCalendar).close -
+                  bar.time,
+              ),
+            )) /
+            count,
         price,
         size:
           i === count - 1

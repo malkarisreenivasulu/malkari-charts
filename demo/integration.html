@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Malkari Charts · India integration lab</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css?v=0.3.0" />
+    <script src="lib/malkari-charts.browser.js?v=0.3.0"></script>
+    <script type="module" src="integration.js?v=0.3.0"></script>
+    <style>
+      .integration {
+        max-width: 1480px;
+        margin: auto;
+        padding: 32px 26px;
+      }
+      .integration .hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 25px;
+        margin: 10px 0 28px;
+      }
+      .integration h1 {
+        font-size: 35px;
+        letter-spacing: -1.2px;
+        margin: 12px 0;
+      }
+      .integration p {
+        font-size: 16px;
+        line-height: 1.8;
+        color: #96a8bf;
+      }
+      .integration .controls {
+        display: flex;
+        gap: 13px;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        border: 1px solid #2b394d;
+        border-radius: 8px;
+        padding: 20px;
+        background: #141e2c;
+      }
+      .integration label {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        font-size: 14px;
+        color: #b4c0d1;
+      }
+      .integration select,
+      .integration input {
+        font: inherit;
+        font-size: 14px;
+        background: #1b293c;
+        border: 1px solid #33445a;
+        color: #edf1f7;
+        padding: 9px;
+        border-radius: 5px;
+        min-height: 38px;
+        max-width: 100%;
+      }
+      .integration input {
+        width: 150px;
+      }
+      .integration button {
+        min-height: 38px;
+      }
+      .integration .status {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 15px;
+        margin: 20px 0;
+      }
+      .integration .status > div {
+        border: 1px solid #2b394d;
+        padding: 16px;
+        border-radius: 7px;
+        background: #141e2c;
+      }
+      .integration .status span {
+        font-size: 14px;
+        color: #9babc1;
+        display: block;
+      }
+      .integration .status b {
+        font:
+          16px ui-monospace,
+          monospace;
+        display: block;
+        margin-top: 9px;
+        color: #c6d9ef;
+      }
+      .integration .chart-box {
+        height: 520px;
+        border: 1px solid #2b394d;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #10151f;
+      }
+      .integration .actions {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 16px 0;
+        align-items: center;
+      }
+      .integration .actions label {
+        flex-direction: row;
+        align-items: center;
+      }
+      .integration .quality {
+        border: 1px solid #33445a;
+        padding: 18px;
+        background: #14232d;
+        border-radius: 7px;
+        margin: 20px 0;
+        font-size: 13px;
+        color: #afc3d4;
+        line-height: 1.8;
+      }
+      .integration .quality strong {
+        color: #7ed9b8;
+      }
+      .integration .data-table {
+        overflow: auto;
+        max-height: 320px;
+        border: 1px solid #2b394d;
+        border-radius: 7px;
+        margin: 18px 0;
+      }
+      .integration table {
+        border-collapse: collapse;
+        width: 100%;
+        min-width: 640px;
+        text-align: right;
+        font:
+          12px ui-monospace,
+          monospace;
+      }
+      .integration th {
+        position: sticky;
+        top: 0;
+        background: #1a2636;
+        color: #a6bad4;
+        font-size: 14px;
+        padding: 13px;
+      }
+      .integration td {
+        padding: 10px 13px;
+        border-top: 1px solid #26364a;
+        color: #d3dce7;
+      }
+      .integration th:first-child,
+      .integration td:first-child {
+        text-align: left;
+      }
+      .integration .error {
+        color: #f0a0ac;
+        min-height: 22px;
+        margin: 14px 0;
+        font-size: 14px;
+      }
+      .integration .help {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 22px;
+        margin: 25px 0;
+      }
+      .integration .help > section {
+        border: 1px solid #2b394d;
+        border-radius: 8px;
+        padding: 24px;
+        background: #131e2b;
+      }
+      .integration h2 {
+        font-size: 19px;
+        margin-bottom: 15px;
+      }
+      .integration pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 14px;
+        color: #c4d8ee;
+        line-height: 1.8;
+      }
+      .integration footer {
+        display: flex;
+        gap: 20px;
+        justify-content: space-between;
+        margin-top: 30px;
+        font-size: 13px;
+        color: #90a1b8;
+      }
+      .integration .badge {
+        color: #8cddc1;
+        font:
+          11px ui-monospace,
+          monospace;
+        letter-spacing: 1px;
+        border: 1px solid #446e64;
+        padding: 9px 12px;
+        border-radius: 5px;
+      }
+      .integration .hint {
+        font-size: 14px;
+        color: #91a7c1;
+      }
+      .integration .session-state {
+        color: #e4bf81;
+      }
+      @media (max-width: 700px) {
+        .integration {
+          padding: 22px 15px;
+        }
+        .integration .hero {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+        .integration h1 {
+          font-size: 30px;
+        }
+        .integration .controls {
+          gap: 12px;
+          padding: 15px;
+        }
+        .integration label {
+          flex: 1;
+          min-width: 120px;
+        }
+        .integration label input,
+        .integration label select {
+          width: 100%;
+        }
+        .integration .status {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .integration .status b {
+          font-size: 14px;
+        }
+        .integration .chart-box {
+          height: 450px;
+        }
+        .integration .actions label {
+          min-width: 0;
+          flex: none;
+        }
+        .integration .help {
+          grid-template-columns: 1fr;
+        }
+        .integration .actions {
+          gap: 7px;
+        }
+        .integration button {
+          font-size: 14px;
+        }
+        .integration footer {
+          flex-wrap: wrap;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./"
+        ><img src="mark.svg" width="32" height="32" alt="" />malkari<span
+          >charts</span
+        ><small>LABS / 0.3</small></a
+      >
+      <nav>
+        <a href="./">Workspace</a><a href="examples.html">Examples</a
+        ><a href="integration.html" class="active">India lab</a
+        ><a href="guide.html">Developers</a>
+      </nav>
+    </header>
+    <main class="integration">
+      <section class="hero">
+        <div>
+          <span class="eyebrow">INTEGRATION & RELIABILITY WORKSPACE</span>
+          <h1>Indian markets. Inspectable data.</h1>
+          <p>
+            NSE equities, IST labels, calendar-aware aggregation, event markers
+            and read-only local history.<br />See what the SDK received before
+            interpreting what the chart suggests.
+          </p>
+        </div>
+        <span class="badge" id="source-badge">SYNTHETIC NSE FIXTURE</span>
+      </section>
+      <section class="controls">
+        <label
+          >NSE equity<select id="lab-symbol">
+            <option>RELIANCE</option>
+            <option>HDFCBANK</option>
+            <option>INFY</option>
+            <option>TCS</option>
+            <option>SBIN</option>
+          </select></label
+        ><label
+          >Source<select id="lab-provider">
+            <option value="demo">Indian-market fixture</option>
+            <option value="sqlite">Local history mirror</option>
+            <option value="kite">Kite historical API</option>
+            <option value="xts">Jainam XTS OHLC</option>
+          </select></label
+        ><label
+          >Interval<select id="lab-interval">
+            <option value="5minute">5 minutes</option>
+            <option value="15minute">15 minutes</option>
+            <option value="60minute">60 minutes</option>
+            <option value="day">Daily</option>
+          </select></label
+        ><label>From (optional)<input id="lab-from" type="date" /></label
+        ><label>To (optional)<input id="lab-to" type="date" /></label
+        ><label
+          >Provider instrument ID<input
+            id="lab-instrument"
+            type="number"
+            min="1"
+            placeholder="Auto for local/Kite" /></label
+        ><button id="lab-load" class="primary">Load history</button>
+      </section>
+      <div id="lab-error" class="error" role="alert"></div>
+      <div class="status">
+        <div><span>CONNECTION</span><b id="lab-phase">READY</b></div>
+        <div><span>REVEALED / RETAINED</span><b id="lab-count">—</b></div>
+        <div><span>LAST CANDLE · IST</span><b id="lab-asof">—</b></div>
+        <div>
+          <span>HISTORY TYPE</span><b id="lab-kind">Synthetic fixture</b>
+        </div>
+      </div>
+      <div id="lab-chart" class="chart-box"></div>
+      <div class="actions">
+        <button id="lab-aggregate">View complete 15m groups</button
+        ><button id="lab-backfill">Prepend older fixture history</button
+        ><button id="lab-replay">Replay from 30 bars</button
+        ><button id="lab-step">Reveal 10 more</button
+        ><button id="lab-stop">Exit replay</button
+        ><button id="lab-export">Export revealed CSV</button
+        ><label
+          ><input type="checkbox" id="lab-markers" checked /> Fixture event
+          markers</label
+        >
+      </div>
+      <p class="hint" id="lab-action-note">
+        Fixture event labels are illustrative, not actual company announcements.
+      </p>
+      <section id="lab-quality" class="quality" aria-live="polite"></section>
+      <h2>Readable candle table</h2>
+      <p>
+        The latest 50 revealed source candles. This is also an accessible
+        alternative to the canvas; replay does not expose future rows.
+      </p>
+      <div class="data-table">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp · IST</th>
+              <th>Open</th>
+              <th>High</th>
+              <th>Low</th>
+              <th>Close</th>
+              <th>Volume</th>
+            </tr>
+          </thead>
+          <tbody id="lab-table"></tbody>
+        </table>
+      </div>
+      <div class="help">
+        <section>
+          <h2>Use private historical data locally</h2>
+          <p>
+            The public site has no broker credentials or history server. Build
+            the checkout and run the loopback utility with your existing local
+            environment:
+          </p>
+          <pre>
+npm ci
+npm run site
+python3 scripts/history_server.py --history-db /path/to/history.db</pre
+          >
+          <p>
+            For Kite/XTS, use the Python environment containing your KuberaOS
+            dependencies and add <code>--kubera-root /path/to/KuberaOS</code>.
+            The service does not log in, refresh tokens, create orders or modify
+            the database.
+          </p>
+          <a
+            href="https://github.com/malkarisreenivasulu/malkari-charts/blob/main/docs/INDIA_HISTORY.md"
+            >Provider setup and limitations</a
+          >
+        </section>
+        <section>
+          <h2>What “ready” means here</h2>
+          <p>
+            READY means the history request completed, not that the last price
+            is current. Check the candle date, source, missing volume and
+            retained window. OHLCV cannot reconstruct true footprints, aggressor
+            flow or order-book depth.
+          </p>
+          <p>
+            Session helpers use an explicit fixed-offset schedule with
+            operator-supplied holidays and special sessions. The demo is a
+            regular-hours illustration, not a complete exchange calendar service
+            or a source of trading recommendations.
+          </p>
+          <a
+            href="https://github.com/malkarisreenivasulu/malkari-charts/blob/main/docs/PRODUCTION_READINESS.md"
+            >Production integration checklist</a
+          >
+        </section>
+      </div>
+      <footer>
+        <span>MIT · Sreenivasulu Malkari · v0.3.0</span
+        ><a href="./">Return to full chart workspace</a>
+      </footer>
+    </main>
+  </body>
+</html>

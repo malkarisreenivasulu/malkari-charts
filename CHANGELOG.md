@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0 · India integration and feed reliability
+
+- Add an India integration lab with IST labels, readable revealed-candle table, session-quality checks, aggregation, illustrative markers, older-history backfill and replay.
+- Replace public US/crypto examples with synthetic NSE equities and illustrative Nifty expiry payoffs. Omit cash-index trade volume and generated order flow.
+- Add regular-session calendar helpers, caller-defined holidays/special sessions, complete session-anchored aggregation and history quality reports.
+- Add validated Kite/XTS history normalizers and an optional loopback read-only local history server. Keep credentials and real market records outside the repository.
+- Bound history waits, settle canceled adapters even when they ignore AbortSignal, isolate host callback/unsubscribe failures and expose feed state.
+- Preserve replay causality when lowering history capacity, apply restored pixel ratio and tolerate disposed linked peers.
+- Add `prependData`, event marker APIs and optional flow bucket anchoring without changing existing method signatures or v1 layouts.
+- Extend regression, Python adapter and Chromium/WebKit browser checks; document integration limits and readiness checks.
+
+This is a developer preview, not a vendor-parity or broker-certification claim. Existing 40 studies and 11 drawing types remain available.
+
 ## 0.2.0 · Developer preview
 
 - Expand the original indicator catalog from 16 to 40 with searchable categories, favorites, applicable settings, editing, visibility and study presets.

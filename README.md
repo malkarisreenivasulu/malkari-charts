@@ -11,30 +11,41 @@ Original open-source financial charts, trade-level flow and options research too
 [**Open workspace**](https://malkarisreenivasulu.github.io/malkari-charts/) · [**Runnable examples**](https://malkarisreenivasulu.github.io/malkari-charts/examples.html) · [Developer guide](https://malkarisreenivasulu.github.io/malkari-charts/guide.html) · [Release downloads](https://github.com/malkarisreenivasulu/malkari-charts/releases)
 
 ![Actual workspace with charts and explainable evidence](demo/shots/evidence-lens.png)
+
 </div>
 
 ## A chart with the reasoning attached
 
-Malkari Charts is an original MIT-licensed TypeScript/Canvas SDK. The v0.2 preview brings the analysis next to the chart: inspect why technical readings agree or contradict each other, explore genuine trade-level volume inputs, edit drawings and evaluate option-leg expiry payoffs. No runtime dependencies, accounts or hidden order execution.
+Malkari Charts is an original MIT-licensed TypeScript/Canvas SDK. The v0.3 preview brings the analysis next to the chart: inspect why technical readings agree or contradict each other, explore genuine trade-level volume inputs, edit drawings and evaluate option-leg expiry payoffs. No runtime dependencies, accounts or hidden order execution.
 
 **The distinctive workflow is the Evidence Lens**: pin the crosshair to a historical bar and inspect ADX strength, directional movement, RSI, Supertrend, VWAP and EMA with their actual values and explicit rules. Higher-resolution context uses complete source-bar groups only. Agreement is not a calibrated success probability; the indicators share inputs and can fail together.
 
 This is a working developer preview with a bounded scope, not a claim of full ChartIQ/TradingView/OpenAlgo parity, institutional certification or being the fastest charting library. The engine is original; it does not wrap or copy those chart engines. [Scope and roadmap](docs/ROADMAP.md).
 
+## New: India integration lab
+
+[**Open the India lab**](https://malkarisreenivasulu.github.io/malkari-charts/integration.html) · [Local history setup](docs/INDIA_HISTORY.md) · [Integration readiness](docs/PRODUCTION_READINESS.md) · [Release changes](CHANGELOG.md)
+
+NSE equity fixtures, IST timestamps, session-anchored aggregation, inspectable OHLCV rows, event markers, viewport-preserving backfill and replay. Optional read-only local history can use an existing KuberaOS mirror or configured Kite/XTS clients. Public examples stay synthetic; credentials and real records stay local. Direct broker sessions remain unverified.
+
+![India lab with chart, feed diagnostics and revealed-candle table](demo/shots/india-integration.png)
+
+v0.3 also bounds feed history waits, handles cancellation and failing cleanup, protects replay when retention changes, restores pixel density and keeps linked charts working after a peer is destroyed. Existing public APIs and v1 layouts remain supported; data-event consumers should handle the new `prepend` change value.
+
 ## What's included
 
-| Area | v0.2 functionality |
-|---|---|
-| Indicator library | 40 implemented study types, search, categories, local favorites, descriptions, editable applicable inputs, visibility and presets |
-| Price views | Candles, hollow candles, OHLC, line, area, Heikin Ashi and fixed-size close-only Renko; trade-input footprint view |
-| Drawings | 11 tools; selection, anchor dragging, whole-object movement, labels, line styles, locking, visibility, magnet and 100-step undo/redo |
-| Trade-level flow | Visible-range volume profile, POC, contiguous value area, classified delta, cumulative delta and per-bar bid × ask footprints |
-| Options Lab | Editable long straddle/strangle, debit spreads and iron-condor templates; expiry payoff, exact break-evens and global risk extrema |
-| Evidence Lens | Rule-based source/cursor context, conflicting readings, complete-group higher resolutions and exportable evidence |
-| Navigation | Pixel-based candle density, mouse/keyboard navigation, touch pan/pinch, crosshair, fit/reset, fullscreen and linked views |
-| Performance | Incremental append/tail caches for 11 core studies, exact range indexes, dense-view OHLC envelopes and frame-coalesced rendering |
-| Data/export | Cancelable history/stream adapters, replay, local confirmed alerts, CSV, PNG and backward-compatible version 1 layouts |
-| Packaging | ESM, CommonJS, browser bundle and declarations; dependency-free runtime |
+| Area              | v0.3 functionality                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Indicator library | 40 implemented study types, search, categories, local favorites, descriptions, editable applicable inputs, visibility and presets    |
+| Price views       | Candles, hollow candles, OHLC, line, area, Heikin Ashi and fixed-size close-only Renko; trade-input footprint view                   |
+| Drawings          | 11 tools; selection, anchor dragging, whole-object movement, labels, line styles, locking, visibility, magnet and 100-step undo/redo |
+| Trade-level flow  | Visible-range volume profile, POC, contiguous value area, classified delta, cumulative delta and per-bar bid × ask footprints        |
+| Options Lab       | Editable long straddle/strangle, debit spreads and iron-condor templates; expiry payoff, exact break-evens and global risk extrema   |
+| Evidence Lens     | Rule-based source/cursor context, conflicting readings, complete-group higher resolutions and exportable evidence                    |
+| Navigation        | Pixel-based candle density, mouse/keyboard navigation, touch pan/pinch, crosshair, fit/reset, fullscreen and linked views            |
+| Performance       | Incremental append/tail caches for 11 core studies, exact range indexes, dense-view OHLC envelopes and frame-coalesced rendering     |
+| Data/export       | Cancelable history/stream adapters, replay, local confirmed alerts, CSV, PNG and backward-compatible version 1 layouts               |
+| Packaging         | ESM, CommonJS, browser bundle and declarations; dependency-free runtime                                                              |
 
 The 40 indicators include SMA, EMA, WMA, HMA, RMA, DEMA, TEMA, TRIMA, VWMA, Bollinger, Keltner, Envelopes, VWAP, Supertrend, Ichimoku lines, Parabolic SAR, RSI, MACD, ADX, ATR, Stochastic, Stochastic RSI, Williams %R, MFI, CMF, OBV, CCI, ROC, Momentum, Aroon, Awesome, Donchian, Standard Deviation, Bollinger Bandwidth, Z-score, Coppock, Ultimate, TRIX, DPO and Choppiness. [Formula conventions](docs/INDICATORS.md).
 
@@ -53,22 +64,25 @@ Open <http://localhost:4173>. Stop the server with Ctrl+C. Release downloads als
 Install the SDK into your application:
 
 ```sh
-npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.2.0/malkari-charts-0.2.0.tgz
+npm install https://github.com/malkarisreenivasulu/malkari-charts/releases/download/v0.3.0/malkari-charts-0.3.0.tgz
 ```
 
 This project is not published to the npm registry. Use the release tarball; a registry package of the same name must not be assumed to be this project.
 
 ```ts
-import { createChart } from 'malkari-charts';
+import { createChart } from "malkari-charts";
 
-const chart = createChart('#chart', { // give the container an explicit height
-  instrument: 'RELIANCE', timezone: 'Asia/Kolkata',
-  barSpacing: 8, priceOnlyAutoScale: true,
+const chart = createChart("#chart", {
+  // give the container an explicit height
+  instrument: "RELIANCE",
+  timezone: "Asia/Kolkata",
+  barSpacing: 8,
+  priceOnlyAutoScale: true,
 });
 chart.setData(yourOHLCV); // UTC epoch seconds, positive OHLC, per-bar volume
-chart.addStudy({ type: 'supertrend', period: 10, multiplier: 3 });
-chart.addStudy({ type: 'adx', period: 14 });
-chart.setDrawingTool('fibonacci');
+chart.addStudy({ type: "supertrend", period: 10, multiplier: 3 });
+chart.addStudy({ type: "adx", period: 14 });
+chart.setDrawingTool("fibonacci");
 
 // Optional: individual trades with provider-supplied aggressor side.
 chart.setTradeData(yourTrades, { binSize: 2, barSeconds: 300, valueArea: 0.7 });
@@ -84,12 +98,12 @@ chart.destroy();
 
 ## Real captures of the running application
 
-| Indicator library | Order flow |
-|---|---|
+| Indicator library                                                            | Order flow                                                      |
+| ---------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | ![Searchable categorized indicator dialog](demo/shots/indicator-library.png) | ![Volume profile, CVD and footprint](demo/shots/order-flow.png) |
 
-| Options Lab | Light workspace |
-|---|---|
+| Options Lab                                                     | Light workspace                                |
+| --------------------------------------------------------------- | ---------------------------------------------- |
 | ![Editable options legs and payoff](demo/shots/options-lab.png) | ![Light theme](demo/shots/workspace-light.png) |
 
 [Footprint chart](demo/shots/footprint.png) · [Drawing editor](demo/shots/drawing-editor.png) · [Mobile screenshot](demo/shots/mobile.png) · [Linked charts](demo/shots/linked-charts.png) · [Replay](demo/shots/replay.png). These are screenshots, not design mockups. Recreate them with the browser checks.
@@ -123,6 +137,9 @@ npm run test:browser
 npm run test:advanced
 npm run test:mobile
 PLAYWRIGHT_BROWSER=webkit npm run test:mobile
+npm run test:integration
+PLAYWRIGHT_BROWSER=webkit npm run test:integration
+npm run test:history
 npm run test:package
 npm run scan
 npm run bench
